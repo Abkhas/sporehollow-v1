@@ -3,6 +3,8 @@
 // game itself renders, and the same seed always gives the same frame.
 import { Run } from './run.js';
 import { CARDS } from './cards.js';
+import { RELICS } from './relics.js';
+import { EVENTS } from './events.js';
 import { cardDamage } from './combat.js';
 
 function baseApp(run) {
@@ -27,6 +29,26 @@ function floatOn(run, target, amount, kind, ttl = 6) {
  * Build the app state for a named scene and return it. Unknown names fall back to the cover.
  */
 export function stageShot(name, seed) {
+  if (name === 'title') {
+    return { mode: 'title', run: null, hover: -1, selectedCard: -1, selectedFoe: 0, toast: '', overlay: null, proof: false };
+  }
+
+  if (name === 'event') {
+    const run = new Run(seed + 17);
+    run.hp = 52;
+    run.event = EVENTS[0];
+    run.screen = 'event';
+    return baseApp(run);
+  }
+
+  if (name === 'treasure') {
+    const run = new Run(seed + 19);
+    run.hp = 40;
+    run.reward = { relics: [RELICS[0]] };
+    run.screen = 'treasure';
+    return baseApp(run);
+  }
+
   if (name === 'map') {
     const run = new Run(seed + 7);
     giveRelics(run, ['Spore Sack', 'Bent Fork', 'Chitin Chip', 'Marrow Spool']);

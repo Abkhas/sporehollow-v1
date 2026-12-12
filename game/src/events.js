@@ -4,7 +4,7 @@
 export const EVENTS = [
   { name: 'The Leaning Cap', text: 'A huge cap leans over a pool of black water. Something glints beneath.', choices: [
     { label: 'GRAFT: Reach in', verb: 'addRelic', value: 'random', cost: { hp: 8 } },
-    { label: 'COMPOST: Leave a card', verb: 'removeCard', cost: { card: true } },
+    { label: 'COMPOST: Give up a card', verb: 'removeCard', cost: { card: true } },
     { label: 'Walk on', verb: 'none' } ] },
   { name: 'Hollow Merchant', text: 'A masked figure trades in things that should not be sold.', choices: [
     { label: 'GRAFT: Buy a relic (12 hp)', verb: 'addRelic', value: 'random', cost: { hp: 12 } },
