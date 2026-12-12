@@ -51,9 +51,12 @@ export function stageShot(name, seed) {
     const boss = run.combat.foes[0];
     boss.hp = Math.round(boss.maxHp * 0.62);
     boss.status.spore = 6;
+    run.floors = 7;
+    boss.status.wither = 2;
     run.combat.player.hp = 57;
-    run.combat.player.block = 12;
+    run.combat.player.block = 24;
     run.combat.player.status.bloom = 3;
+    run.combat.player.status.regrowth = 2;
     run.combat.energy = 3;
     run.screen = 'combat';
     floatOn(run, boss, 24, 'hit');
@@ -76,6 +79,7 @@ export function stageShot(name, seed) {
   addCard(run, 'Hollow Puncture');
   addCard(run, 'Shelf Stack');
   run.startFight({ row: 3, type: 'fight' });
+  run.floors = 3;
   run.combat.maxEnergy = 4;
   const playable = run.combat.hand.map((c, i) => ({ c, i })).filter(({ c }) => run.canPlay(c));
   const attack = playable.find(({ c }) => c.def.type === 'A') ?? playable[0];

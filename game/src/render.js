@@ -1215,7 +1215,8 @@ function drawHud(ctx, run) {
   ctx.lineWidth = 2;
   ctx.stroke();
   text(ctx, '✦', 470, 38, 16, COLORS.gold, 'center');
-  text(ctx, '3', 494, 30, 15, COLORS.ink, 'left', 'bold');
+  const sap = run.combat ? run.combat.energy : 3;
+  text(ctx, `${sap}/${run.combat ? run.combat.maxEnergy : 3}`, 494, 30, 15, COLORS.ink, 'left', 'bold');
   text(ctx, 'SAP', 494, 46, 8, COLORS.faint, 'left', 'bold');
   // deck
   text(ctx, '⌂', 590, 39, 19, COLORS.chitin, 'center');
@@ -1245,9 +1246,20 @@ function drawCombat(ctx, run, app, hitboxes, t) {
   const combat = run.combat;
   const player = combat.player;
   const foes = combat.foes;
-  // Background: a row of giant faint caps.
-  for (let i = 0; i < 5; i += 1) {
-    drawCap(ctx, 140 + i * 280, 250 + (i % 2) * 40, 2.2, 'rgba(60,80,40,0.10)');
+  // Background: a row of giant faint caps, a floor shadow and drifting spores.
+  for (let i = 0; i < 7; i += 1) {
+    drawCap(ctx, 60 + i * 200, 206 + ((i * 3) % 5) * 24, 1.5 + (i % 3) * 0.35, 'rgba(60,80,40,0.14)');
+  }
+  const floorGrad = ctx.createLinearGradient(0, 372, 0, 440);
+  floorGrad.addColorStop(0, 'rgba(0,0,0,0)');
+  floorGrad.addColorStop(1, 'rgba(0,0,0,0.6)');
+  ctx.fillStyle = floorGrad;
+  ctx.fillRect(0, 372, W, 68);
+  for (let i = 0; i < 26; i += 1) {
+    ctx.beginPath();
+    ctx.arc((i * 197 + 40) % W, 92 + ((i * 83) % 290), 1 + (i % 3) * 0.7, 0, Math.PI * 2);
+    ctx.fillStyle = `rgba(160,200,90,${0.04 + (i % 4) * 0.03})`;
+    ctx.fill();
   }
   drawHud(ctx, run);
   // Player on the left.
@@ -1264,13 +1276,19 @@ function drawCombat(ctx, run, app, hitboxes, t) {
     drawFoe(ctx, foe, x, y, foeW, h, { selected: app.selectedFoe === i && app.selectedCard >= 0, player, t });
     if (!foe.dead) hitboxes.push({ kind: 'foe', index: i, x, y: y - 30, w: foeW, h: h + 30 });
   });
-  // Incoming damage warning.
+  // Incoming damage warning, kept clear of the intent pills.
   const incoming = run.incomingDamage();
-  if (incoming > 0) {
-    text(ctx, `INCOMING ${incoming}`, 620 + 120, 140, 13, COLORS.blood, 'center', 'bold');
-  } else {
-    text(ctx, 'NO INCOMING HIT', 620 + 120, 140, 12, COLORS.chitin, 'center', 'bold');
-  }
+  const incLabel = incoming > 0 ? `INCOMING ${incoming}` : 'NO INCOMING HIT';
+  const incColor = incoming > 0 ? COLORS.blood : COLORS.chitin;
+  ctx.font = `12px ${FONT.ui}`;
+  const incW = Math.max(130, ctx.measureText(incLabel).width + 34);
+  roundRect(ctx, 740 - incW / 2, 106, incW, 20, 9);
+  ctx.fillStyle = 'rgba(8,11,7,0.85)';
+  ctx.fill();
+  ctx.strokeStyle = incColor;
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  text(ctx, incLabel, 740, 120, 12, incColor, 'center', 'bold');
   // Hand at the bottom, left of the END TURN button.
   const hand = combat.hand;
   const handW = 960;
@@ -1318,7 +1336,10 @@ function drawCombat(ctx, run, app, hitboxes, t) {
       if (i < 0) return { x: -100, y: -100 };
       return { x: startX + i * (foeW + 30) + foeW / 2, y: (n === 1 ? 170 : 190) + 90 };
     })();
-    text(ctx, f.kind === 'heal' ? `+${f.amount}` : f.kind === 'block' ? `⛨${f.amount}` : `${f.amount}`, target.x + 20, target.y - 20, 26, f.kind === 'hit' ? COLORS.blood : f.kind === 'heal' ? COLORS.lime : f.kind === 'spore' ? COLORS.spore : COLORS.chitin, 'center', 'bold', FONT.display);
+    const label = f.kind === 'heal' ? `+${f.amount}` : f.kind === 'block' ? `⛨${f.amount}` : f.kind === 'hit' ? `-${f.amount}` : `${f.amount}`;
+    const color = f.kind === 'hit' ? COLORS.blood : f.kind === 'heal' ? COLORS.lime : f.kind === 'spore' ? COLORS.spore : COLORS.chitin;
+    text(ctx, label, target.x + 34, target.y - 46, 26, 'rgba(0,0,0,0.8)', 'center', 'bold', FONT.display);
+    text(ctx, label, target.x + 32, target.y - 48, 26, color, 'center', 'bold', FONT.display);
   }
 }
 
@@ -1535,22 +1556,32 @@ function drawDeckOverlay(ctx, run) {
 function drawProof(ctx, y = H - 36) {
   // The codex counts what a player can collect: the 2 fork tokens are not part of it.
   const collectible = CARDS.filter((c) => c.rarity !== 'T').length;
-  const bits = [
-    `${collectible} CARDS`,
-    `${RELICS.length} RELICS`,
-    `${FOES.length} FOES`,
-    `${EVENTS.length} EVENTS`,
-    `CODEX ${collectible + RELICS.length + FOES.length + EVENTS.length}`,
-    'BOSS ROTMOTHER',
+  const metrics = [
+    { n: collectible, label: 'CARDS' },
+    { n: RELICS.length, label: 'RELICS' },
+    { n: FOES.length, label: 'FOES' },
+    { n: EVENTS.length, label: 'EVENTS' },
+    { n: collectible + RELICS.length + FOES.length + EVENTS.length, label: 'CODEX' },
   ];
   const w = 1160;
-  roundRect(ctx, 60, y, w, 24, 8);
-  ctx.fillStyle = 'rgba(8,12,7,0.9)';
+  roundRect(ctx, 60, y, w, 26, 8);
+  ctx.fillStyle = 'rgba(8,12,7,0.92)';
   ctx.fill();
   ctx.strokeStyle = COLORS.lime;
   ctx.lineWidth = 1;
   ctx.stroke();
-  text(ctx, bits.join('   ·   '), 60 + w / 2, y + 17, 12, COLORS.lime, 'center', 'bold');
+  const slot = (w - 250) / metrics.length;
+  metrics.forEach((m, i) => {
+    const mx = 84 + i * slot;
+    text(ctx, String(m.n), mx, y + 18, 15, COLORS.lime, 'left', 'bold', FONT.display);
+    text(ctx, m.label, mx + 36, y + 18, 9, COLORS.dim, 'left', 'bold');
+    if (i < metrics.length - 1) {
+      ctx.fillStyle = 'rgba(120,160,80,0.35)';
+      ctx.fillRect(mx + slot - 18, y + 8, 1, 10);
+    }
+  });
+  text(ctx, 'BOSS', 60 + w - 20, y + 11, 8, COLORS.dim, 'right', 'bold');
+  text(ctx, 'ROTMOTHER', 60 + w - 20, y + 21, 11, COLORS.blood, 'right', 'bold');
 }
 
 function drawCodex(ctx, run, hitboxes) {
