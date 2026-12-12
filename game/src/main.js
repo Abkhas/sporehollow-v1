@@ -113,6 +113,10 @@ function handlePointer(click) {
     run.compostReward();
     return;
   }
+  if (run.screen === 'reward' && hit.kind === 'prune') {
+    run.pruneReward();
+    return;
+  }
   if (run.screen === 'treasure' && hit.kind === 'take') {
     run.takeTreasure();
     return;

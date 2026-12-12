@@ -568,16 +568,21 @@ export class Run {
       seen.add(c.name);
       cards.push(c);
     }
-    this.reward = { kind, cards, relics: [], composted: false };
+    // The fork has two GRAFT offers and two COMPOST offers. The extra GRAFT is a single
+    // unupgraded copy of one of the three cards; the extra COMPOST is a prune (let a card go).
+    const cardChoices = [...cards, this.rng.pick(cards)];
+    this.reward = { kind, cards, cardChoices, grafts: 2, prunes: 1, relics: [], composted: false };
     this.screen = 'reward';
   }
 
   takeReward(index) {
     const reward = this.reward;
     if (!reward || reward.composted) return;
-    const card = reward.cards[index];
+    const card = (reward.cardChoices ?? reward.cards)[index];
     if (!card) return;
     this.deck.push(makeCard(card.name));
+    reward.grafts = (reward.grafts ?? 1) - 1;
+    if (reward.grafts > 0) return;
     reward.composted = true;
     if (reward.kind === 'elite') {
       const relic = this.rollRelic();
@@ -592,6 +597,25 @@ export class Run {
     reward.composted = true;
     this.hp = Math.min(this.maxHp, this.hp + (reward.kind === 'elite' ? 12 : 6));
     this.toMap();
+  }
+
+  pruneReward() {
+    const reward = this.reward;
+    if (!reward || reward.composted) return;
+    if ((reward.prunes ?? 0) <= 0 || this.deck.length <= 5) return;
+    this.openSelect('prune', (card) => {
+      const idx = this.deck.findIndex((c) => c.uid === card.uid);
+      if (idx >= 0) this.deck.splice(idx, 1);
+      reward.prunes -= 1;
+      if (reward.prunes <= 0) {
+        reward.composted = true;
+        if (reward.kind === 'elite') {
+          const relic = this.rollRelic();
+          if (relic) this.relics.push(relic.name);
+        }
+        this.toMap();
+      }
+    });
   }
 
   rollRelic() {

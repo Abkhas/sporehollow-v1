@@ -1617,27 +1617,40 @@ function drawReward(ctx, run, hitboxes) {
   const reward = run.reward;
   text(ctx, reward.kind === 'elite' ? 'THE HUSK FALLS OPEN' : 'THE HUSK SETTLES', 640, 170, 24, COLORS.lime, 'center', 'bold', FONT.display);
   text(ctx, 'The hollow offers a fork: GRAFT takes what it has, COMPOST gives something back.', 640, 196, 12, COLORS.dim, 'center');
-  reward.cards.forEach((card, i) => {
-    const x = 330 + i * 220;
-    const y = 230;
+  // Four GRAFT offers in one row: the three rolled cards and one extra duplicate.
+  (reward.cardChoices ?? reward.cards).forEach((card, i) => {
+    const x = 280 + i * 190;
+    const y = 224;
     const hovered = pointer.x >= x && pointer.x <= x + CARD_W && pointer.y >= y && pointer.y <= y + CARD_H;
     drawCard(ctx, { def: card }, x, y, CARD_W, CARD_H, { lift: hovered ? 10 : 0, selected: hovered });
     hitboxes.push({ kind: 'rewardCard', index: i, x, y: y - 10, w: CARD_W, h: CARD_H + 10 });
-    text(ctx, 'GRAFT', x + CARD_W / 2, y + CARD_H + 24, 11, COLORS.spore, 'center', 'bold');
+    const label = i < 3 ? 'GRAFT' : 'GRAFT (extra)';
+    text(ctx, label, x + CARD_W / 2, y + CARD_H + 16, 11, COLORS.spore, 'center', 'bold');
   });
-  // COMPOST option.
+  // COMPOST options: heal, or let a card go.
   const cx = 640;
-  const cy = 500;
-  const hovered = pointer.x >= cx - 170 && pointer.x <= cx + 170 && pointer.y >= cy - 26 && pointer.y <= cy + 26;
-  roundRect(ctx, cx - 170, cy - 26, 340, 52, 12);
-  ctx.fillStyle = hovered ? '#2a2314' : COLORS.panel2;
+  const cy = 512;
+  const healHovered = pointer.x >= cx - 300 && pointer.x <= cx && pointer.y >= cy - 24 && pointer.y <= cy + 24;
+  roundRect(ctx, cx - 300, cy - 24, 300, 48, 12);
+  ctx.fillStyle = healHovered ? '#2a2314' : COLORS.panel2;
   ctx.fill();
   ctx.strokeStyle = COLORS.rot;
   ctx.lineWidth = 2;
   ctx.stroke();
-  text(ctx, '⚗', cx - 140, cy + 8, 22, COLORS.rot, 'center');
-  text(ctx, `COMPOST: heal ${reward.kind === 'elite' ? 12 : 6}, take no card`, cx + 10, cy + 6, 13, COLORS.ink, 'center', 'bold');
-  hitboxes.push({ kind: 'compost', x: cx - 170, y: cy - 26, w: 340, h: 52 });
+  text(ctx, '⚗', cx - 278, cy + 7, 20, COLORS.rot, 'center');
+  text(ctx, `COMPOST: heal ${reward.kind === 'elite' ? 12 : 6}, take no card`, cx - 140, cy + 5, 13, COLORS.ink, 'center', 'bold');
+  hitboxes.push({ kind: 'compost', x: cx - 300, y: cy - 24, w: 300, h: 48 });
+  const canPrune = run.deck.length > 5;
+  const pruneHovered = canPrune && pointer.x >= cx + 10 && pointer.x <= cx + 310 && pointer.y >= cy - 24 && pointer.y <= cy + 24;
+  roundRect(ctx, cx + 10, cy - 24, 300, 48, 12);
+  ctx.fillStyle = pruneHovered ? '#2a2314' : COLORS.panel2;
+  ctx.fill();
+  ctx.strokeStyle = canPrune ? COLORS.rot : COLORS.line;
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  text(ctx, '✂', cx + 32, cy + 7, 20, canPrune ? COLORS.rot : COLORS.dim, 'center');
+  text(ctx, canPrune ? 'COMPOST: let a card go' : 'COMPOST: deck too small to prune', cx + 170, cy + 5, 13, canPrune ? COLORS.ink : COLORS.dim, 'center', 'bold');
+  if (canPrune) hitboxes.push({ kind: 'prune', x: cx + 10, y: cy - 24, w: 300, h: 48 });
 }
 
 function drawEvent(ctx, run, hitboxes) {
