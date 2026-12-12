@@ -2061,6 +2061,8 @@ export class Renderer {
       drawTitle(ctx, app, this.hitboxes, this.time);
     } else {
       const run = app.run;
+      // Every run screen keeps the top bar: hp, SAP, deck and relics never vanish between rooms.
+      if (run.screen !== 'combat') drawHud(ctx, run);
       if (run.screen === 'map') drawMap(ctx, run, app, this.hitboxes, this.time);
       else if (run.screen === 'combat') drawCombat(ctx, run, app, this.hitboxes, this.time);
       else if (run.screen === 'reward') drawReward(ctx, run, this.hitboxes);
