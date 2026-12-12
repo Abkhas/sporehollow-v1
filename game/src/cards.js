@@ -101,7 +101,7 @@ export const CARDS = [
 
   // ---- RARE SKILLS ----
   card('Bulwark Cap', 'S', 'R', 2, 'Gain 20 SHELL.', { block: 20 }, SELF, { cost: 2, effect: { block: 28 }, text: 'Gain 28 SHELL.' }),
-  card('Mirror Gill', 'S', 'R', 1, 'Gain SHELL equal to the enemy\'s intent damage.', { blockIntent: true }, SELF, { cost: 1, effect: { blockIntent: true, block: 4 }, text: 'Gain SHELL equal to the enemy\'s intent damage plus 4.' }),
+  card('Mirror Gill', 'S', 'R', 1, 'Gain SHELL equal to all enemies\' intent damage.', { blockIntent: true }, SELF, { cost: 1, effect: { blockIntent: true, block: 4 }, text: 'Gain SHELL equal to all enemies\' intent damage plus 4.' }),
   card('Hibernate', 'S', 'R', 2, 'Gain 10 SHELL. Heal 5.', { block: 10, heal: 5 }, SELF, { cost: 2, effect: { block: 14, heal: 8 }, text: 'Gain 14 SHELL. Heal 8.' }),
   card('Spore Barrier', 'S', 'R', 1, 'Gain 8 SHELL. Apply 2 SPORE to ALL enemies.', { block: 8, allSpore: 2 }, SELF, { cost: 1, effect: { block: 12, allSpore: 3 }, text: 'Gain 12 SHELL. Apply 3 SPORE to ALL enemies.' }),
   card('Root Yourself', 'S', 'R', 1, 'Gain 6 SHELL. Gain 2 THORNS.', { block: 6, thorns: 2 }, SELF, { cost: 1, effect: { block: 9, thorns: 3 }, text: 'Gain 9 SHELL. Gain 3 THORNS.' }),

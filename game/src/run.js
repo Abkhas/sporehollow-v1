@@ -285,6 +285,10 @@ export class Run {
     const handBefore = combat.hand.length;
     if (e.discardAll) {
       combat.discardPile.push(...combat.hand.splice(0, combat.hand.length));
+      // The card being played is not done yet: pull it back out of the discard pile so the
+      // draw cannot shuffle it into the new hand and the end of the play files it exactly once.
+      const di = combat.discardPile.findIndex((c) => c.uid === card.uid);
+      if (di >= 0) combat.discardPile.splice(di, 1);
     }
     const isAttack = card.def.type === 'A';
     const attackBonus = this.hasRelic('Sour Cap') && isAttack ? 1 : 0;
