@@ -1646,7 +1646,7 @@ function drawReward(ctx, run, hitboxes) {
   ctx.lineWidth = 2;
   ctx.stroke();
   text(ctx, '⚗', cx - 278, cy + 7, 20, COLORS.rot, 'center');
-  text(ctx, `COMPOST: heal ${reward.kind === 'elite' ? 12 : 6}, take no card`, cx - 140, cy + 5, 13, COLORS.ink, 'center', 'bold');
+  text(ctx, `COMPOST: heal ${(reward.kind === 'elite' ? 12 : 6) + (run.hasRelic('Dew Drop') ? 2 : 0)}, take no card`, cx - 140, cy + 5, 13, COLORS.ink, 'center', 'bold');
   hitboxes.push({ kind: 'compost', x: cx - 300, y: cy - 24, w: 300, h: 48 });
   const canPrune = run.deck.length > 5;
   const pruneHovered = canPrune && pointer.x >= cx + 10 && pointer.x <= cx + 310 && pointer.y >= cy - 24 && pointer.y <= cy + 24;
@@ -1689,7 +1689,7 @@ function drawRest(ctx, run, hitboxes) {
   text(ctx, 'A QUIET HOLLOW', 640, 230, 26, COLORS.chitin, 'center', 'bold', FONT.display);
   text(ctx, 'A warm shelf, a little light, and time. One thing, then on.', 640, 258, 12, COLORS.dim, 'center');
   const options = [
-    { kind: 'restCompost', label: 'COMPOST', sub: `Heal ${Math.round(run.maxHp * 0.3)}`, color: COLORS.rot, x: 420 },
+    { kind: 'restCompost', label: 'COMPOST', sub: `Heal ${Math.round(run.maxHp * 0.3) + (run.hasRelic('Dew Drop') ? 2 : 0)}`, color: COLORS.rot, x: 420 },
     { kind: 'restGraft', label: 'GRAFT', sub: 'Upgrade one card', color: COLORS.spore, x: 640 },
     { kind: 'restPrune', label: 'PRUNE', sub: 'Remove one card', color: COLORS.chitin, x: 860 },
   ];

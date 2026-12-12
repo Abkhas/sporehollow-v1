@@ -374,7 +374,7 @@ export class Run {
     if (e.nextEnergy) combat.bonusEnergy += e.nextEnergy;
     if (e.energyOnKill && target && C.isDead(target)) combat.energy += e.energyOnKill;
     if (e.energyIfSpore && target && target.status.spore > 0) combat.energy += e.energyIfSpore;
-    if (e.healOnKill && target && C.isDead(target)) C.heal(log, player, e.healOnKill);
+    if (e.healOnKill && target && C.isDead(target)) C.heal(log, player, e.healOnKill + (this.hasRelic('Dew Drop') ? 2 : 0));
     if (e.drawAfterDiscard) this.drawCards(handBefore + e.drawAfterDiscard);
     if (e.drawOnKill) {
       // If the last hit killed a foe, draw.
@@ -444,7 +444,7 @@ export class Run {
     const player = combat.player;
     combat.discardPile.push(...combat.hand.splice(0, combat.hand.length));
     if (player.status.regrowth > 0) {
-      C.heal(combat.log, player, player.status.regrowth);
+      C.heal(combat.log, player, player.status.regrowth + (this.hasRelic('Dew Drop') ? 2 : 0));
       player.status.regrowth -= 1;
     }
     if (this.hasRelic('Gill Comb')) C.gainBlock(combat.log, player, 2);
@@ -532,8 +532,10 @@ export class Run {
       this.hp = Math.max(1, combat.player.hp);
       this.stats.fights += combat.isElite ? 0 : 1;
       this.stats.elites += combat.isElite ? 1 : 0;
-      if (this.hasRelic('Bog Pearl')) this.hp = Math.min(this.maxHp, this.hp + 3);
-      if (this.hasRelic('Mycelium Map') && combat.isElite) this.hp = Math.min(this.maxHp, this.hp + 5);
+      // Every heal the player gains passes through Dew Drop, not only card heals.
+      const dew = this.hasRelic('Dew Drop') ? 2 : 0;
+      if (this.hasRelic('Bog Pearl')) this.hp = Math.min(this.maxHp, this.hp + 3 + dew);
+      if (this.hasRelic('Mycelium Map') && combat.isElite) this.hp = Math.min(this.maxHp, this.hp + 5 + dew);
       if (combat.isBoss) {
         this.screen = 'victory';
         this.finished = 'victory';
@@ -599,7 +601,7 @@ export class Run {
     const reward = this.reward;
     if (!reward || reward.composted) return;
     reward.composted = true;
-    this.hp = Math.min(this.maxHp, this.hp + (reward.kind === 'elite' ? 12 : 6));
+    this.hp = Math.min(this.maxHp, this.hp + (reward.kind === 'elite' ? 12 : 6) + (this.hasRelic('Dew Drop') ? 2 : 0));
     this.toMap();
   }
 
@@ -659,7 +661,7 @@ export class Run {
   // ---- rest ----
 
   restCompost() {
-    this.hp = Math.min(this.maxHp, this.hp + Math.round(this.maxHp * 0.3));
+    this.hp = Math.min(this.maxHp, this.hp + Math.round(this.maxHp * 0.3) + (this.hasRelic('Dew Drop') ? 2 : 0));
     this.toMap();
   }
 
@@ -723,7 +725,7 @@ export class Run {
     const value = choice.value;
     switch (choice.verb) {
       case 'heal':
-        this.hp = Math.min(this.maxHp, this.hp + (value ?? 0));
+        this.hp = Math.min(this.maxHp, this.hp + (value ?? 0) + (this.hasRelic('Dew Drop') ? 2 : 0));
         break;
       case 'maxHp':
         this.maxHp += value ?? 0;
