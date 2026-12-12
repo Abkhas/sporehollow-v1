@@ -1372,7 +1372,12 @@ function drawHud(ctx, run) {
   ctx.lineWidth = 2;
   ctx.stroke();
   text(ctx, '♥', 320, 37, 15, COLORS.blood, 'center');
-  text(ctx, `${run.hp}/${run.maxHp}`, 344, 30, 15, COLORS.ink, 'left', 'bold');
+  // In a fight the HUD shows the fight's hp, not the run's last synced value, so the top bar
+  // and the player's own bar never disagree.
+  const inFight = run.combat && run.screen === 'combat';
+  const hudHp = inFight ? Math.max(0, run.combat.player.hp) : run.hp;
+  const hudMax = inFight ? run.combat.player.maxHp : run.maxHp;
+  text(ctx, `${hudHp}/${hudMax}`, 344, 30, 15, COLORS.ink, 'left', 'bold');
   text(ctx, 'HP', 344, 46, 8, COLORS.faint, 'left', 'bold');
   // energy
   ctx.beginPath();
