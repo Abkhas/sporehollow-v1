@@ -1963,8 +1963,10 @@ function moveText(m) {
 
 function drawCodex(ctx, run, hitboxes) {
   panel(ctx, 40, 80, W - 80, H - 120, COLORS.peat, COLORS.line);
+  // The GRAFT / COMPOST tokens are not collectible cards: the codex counts the 128-card pool.
+  const codexCards = CARDS.filter((c) => c.rarity !== 'T');
   const entries = [
-    ...CARDS.map((c) => ({ title: c.name, sub: `${RARITY[c.rarity].name} ${TYPE[c.type].name}`, text: c.text, color: TYPE[c.type].color })),
+    ...codexCards.map((c) => ({ title: c.name, sub: `${RARITY[c.rarity].name} ${TYPE[c.type].name}`, text: c.text, color: TYPE[c.type].color })),
     ...RELICS.map((r) => ({ title: r.name, sub: 'RELIC', text: r.text, color: COLORS.gold })),
     ...FOES.map((f) => ({ title: f.name, sub: f.tier.toUpperCase(), text: f.moves.map(moveText).join(', '), color: f.final ? COLORS.spore : COLORS.blood })),
     ...EVENTS.map((e) => ({ title: e.name, sub: 'EVENT', text: e.choices.map((c) => c.label).join(' / '), color: COLORS.bloom })),
@@ -1982,8 +1984,8 @@ function drawCodex(ctx, run, hitboxes) {
     hitboxes.push({ kind: 'codexTab', index: i, x, y: 96, w: 140, h: 28 });
   });
   text(ctx, `CODEX · ${entries.length} ENTRIES`, W - 80, 115, 11, COLORS.faint, 'right', 'bold');
-  const start = [0, CARDS.length, CARDS.length + RELICS.length, CARDS.length + RELICS.length + FOES.length][tab];
-  const count = [CARDS.length, RELICS.length, FOES.length, EVENTS.length][tab];
+  const start = [0, codexCards.length, codexCards.length + RELICS.length, codexCards.length + RELICS.length + FOES.length][tab];
+  const count = [codexCards.length, RELICS.length, FOES.length, EVENTS.length][tab];
   const cols = 4;
   for (let i = 0; i < count; i += 1) {
     const entry = entries[start + i];
