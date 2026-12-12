@@ -1071,22 +1071,34 @@ function drawPlayer(ctx, player, x, y, w, h, energy, maxEnergy) {
 
 function drawMapNode(ctx, room, x, y, r, opts) {
   const style = ROOM_STYLE[room.type];
-  const available = opts.available.some((a) => a.row === room.row && a.col === room.col);
+  const available = opts.available ? opts.available.some((a) => a.row === room.row && a.col === room.col) : false;
   const visited = room.taken;
+  const current = opts.current && opts.current.row === room.row && opts.current.col === room.col;
+  const hover = opts.hover ?? false;
+  const t = opts.t ?? 0;
   ctx.save();
   if (available) {
     ctx.beginPath();
-    ctx.arc(x, y, r + 5 + Math.sin(opts.t * 3) * 1.5, 0, Math.PI * 2);
+    ctx.arc(x, y, r + 6 + Math.sin(t * 3) * 1.5, 0, Math.PI * 2);
     ctx.strokeStyle = `${style.color}88`;
     ctx.lineWidth = 2;
     ctx.stroke();
   }
+  if (current) {
+    ctx.beginPath();
+    ctx.arc(x, y, r + 9 + Math.sin(t * 4) * 2, 0, Math.PI * 2);
+    ctx.strokeStyle = COLORS.lime;
+    ctx.lineWidth = 2;
+    ctx.setLineDash([5, 5]);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
   ctx.beginPath();
   ctx.arc(x, y, r, 0, Math.PI * 2);
-  ctx.fillStyle = visited ? '#0c100a' : available ? COLORS.panel3 : COLORS.panel;
+  ctx.fillStyle = visited ? '#0c100a' : hover ? COLORS.panel3 : available ? COLORS.panel3 : COLORS.panel;
   ctx.fill();
-  ctx.strokeStyle = available ? style.color : visited ? COLORS.faint : COLORS.line2;
-  ctx.lineWidth = available ? 2.5 : 1.5;
+  ctx.strokeStyle = hover || available ? style.color : visited ? COLORS.faint : COLORS.line2;
+  ctx.lineWidth = available || hover ? 2.5 : 1.5;
   ctx.stroke();
   // icon
   const s = r * 0.7;
@@ -1122,64 +1134,131 @@ function drawMapNode(ctx, room, x, y, r, opts) {
   } else {
     drawCap(ctx, x, y, 0.22, style.color);
   }
+  if (visited && !current) {
+    ctx.beginPath();
+    ctx.arc(x + r * 0.72, y - r * 0.72, 6, 0, Math.PI * 2);
+    ctx.fillStyle = '#0c100a';
+    ctx.fill();
+    ctx.strokeStyle = COLORS.lime;
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(x + r * 0.72 - 3, y - r * 0.72);
+    ctx.lineTo(x + r * 0.72 - 0.5, y - r * 0.72 + 3);
+    ctx.lineTo(x + r * 0.72 + 3.5, y - r * 0.72 - 3);
+    ctx.strokeStyle = COLORS.lime;
+    ctx.stroke();
+  }
   ctx.restore();
 }
 
 function drawMap(ctx, run, app, hitboxes, t) {
   panel(ctx, 40, 80, W - 80, H - 120, COLORS.peat, COLORS.line);
   const left = 80;
-  const top = 150;
-  const rowH = 68;
+  const top = 152;
+  const rowH = 66;
+  const colW = 128;
   const available = run.availableRooms();
   const currentRow = run.current ? run.current.row : -1;
+  const nodeX = (r, c) => left + 150 + c * colW + (r % 2) * 16;
+  const nodeY = (r) => top + r * rowH;
+  // Row bands: a faint stripe behind every other row, and the row names in a column.
   for (let r = 0; r < MAP_ROWS; r += 1) {
-    const row = run.map.rows[r];
-    text(ctx, ROWS[r], 62, top + r * rowH + 4, 9, COLORS.faint, 'left', 'bold');
-    for (const room of row) {
-      const x = left + 120 + room.col * 130 + (r % 2) * 22;
-      const y = top + r * rowH;
+    if (r % 2 === 0) {
+      ctx.fillStyle = 'rgba(255,255,255,0.018)';
+      ctx.fillRect(70, nodeY(r) - rowH / 2, 760, rowH);
+    }
+    text(ctx, ROWS[r], 62, nodeY(r) + 4, 9, r === currentRow ? COLORS.lime : COLORS.faint, 'left', 'bold');
+    ctx.fillStyle = COLORS.line;
+    ctx.fillRect(62, nodeY(r) + 12, 96, 1);
+  }
+  // The path already walked is drawn in lime; the rest is a thin thread.
+  for (let r = 0; r < MAP_ROWS - 1; r += 1) {
+    for (const room of run.map.rows[r]) {
+      const x = nodeX(r, room.col);
+      const y = nodeY(r);
+      const onPath = room.taken && r <= currentRow;
       for (const n of room.next) {
-        const nx = left + 120 + n * 130 + ((r + 1) % 2) * 22;
-        const ny = top + (r + 1) * rowH;
+        const nx = nodeX(r + 1, n);
+        const ny = nodeY(r + 1);
         ctx.beginPath();
         ctx.moveTo(x, y);
-        ctx.bezierCurveTo(x, y + 30, nx, ny - 30, nx, ny);
-        ctx.strokeStyle = room.taken && r < currentRow ? COLORS.line2 : COLORS.line;
-        ctx.lineWidth = room.taken ? 2 : 1.2;
+        ctx.bezierCurveTo(x, y + 26, nx, ny - 26, nx, ny);
+        ctx.strokeStyle = onPath ? 'rgba(184,240,90,0.55)' : COLORS.line;
+        ctx.lineWidth = onPath ? 2 : 1.2;
         ctx.stroke();
       }
     }
   }
+  let hovered = null;
   for (let r = 0; r < MAP_ROWS; r += 1) {
     for (const room of run.map.rows[r]) {
-      const x = left + 120 + room.col * 130 + (r % 2) * 22;
-      const y = top + r * rowH;
-      drawMapNode(ctx, room, x, y, 18, { available, t });
-      if (input_over(x, y, 20)) hitboxes.push({ kind: 'room', room, x: x - 22, y: y - 22, w: 44, h: 44 });
+      const x = nodeX(r, room.col);
+      const y = nodeY(r);
+      const isHover = input_over(x, y, 24);
+      if (isHover) hovered = room;
+      drawMapNode(ctx, room, x, y, 22, { available, current: run.current, hover: isHover, t });
+      if (isHover) hitboxes.push({ kind: 'room', room, x: x - 24, y: y - 24, w: 48, h: 48 });
     }
   }
-  // Legend and run stats on the right.
-  const lx = 930;
-  let ly = 170;
-  text(ctx, 'LEGEND', lx, ly, 11, COLORS.dim, 'left', 'bold');
-  ly += 26;
-  for (const [type, style] of Object.entries(ROOM_STYLE)) {
-    ctx.beginPath();
-    ctx.arc(lx + 8, ly - 4, 8, 0, Math.PI * 2);
+  // Hover tooltip: the room's name, right over the node.
+  if (hovered) {
+    const style = ROOM_STYLE[hovered.type];
+    const label = hovered.type === 'boss' ? 'ROTMOTHER' : style.label;
+    const x = nodeX(hovered.row, hovered.col);
+    const y = nodeY(hovered.row);
+    const w = Math.max(76, label.length * 8 + 30);
+    roundRect(ctx, x - w / 2, y - 54, w, 22, 6);
+    ctx.fillStyle = 'rgba(8,12,7,0.95)';
+    ctx.fill();
     ctx.strokeStyle = style.color;
-    ctx.lineWidth = 1.5;
+    ctx.lineWidth = 1;
     ctx.stroke();
-    text(ctx, style.label, lx + 24, ly, 11, COLORS.dim);
-    ly += 24;
+    text(ctx, label, x, y - 39, 10, style.color, 'center', 'bold');
   }
-  ly += 18;
+  // Legend and run stats on the right.
+  const lx = 872;
+  let ly = 132;
+  text(ctx, 'LEGEND', lx, ly, 11, COLORS.dim, 'left', 'bold');
+  ctx.fillStyle = COLORS.line;
+  ctx.fillRect(lx, ly + 8, 330, 1);
+  ly += 30;
+  for (const [type, style] of Object.entries(ROOM_STYLE)) {
+    drawMapNode(ctx, { type, row: -1, col: -1, taken: false }, lx + 10, ly - 4, 10, { available: [], t });
+    text(ctx, style.label, lx + 30, ly, 11, style.color, 'left', 'bold');
+    const desc = type === 'fight' ? 'a spore beast blocks the way'
+      : type === 'elite' ? 'a hard fight, pays a relic'
+      : type === 'event' ? 'a choice with a price'
+      : type === 'rest' ? 'heal or upgrade one card'
+      : type === 'treasure' ? 'a relic, no fight'
+      : 'the mother of rot waits';
+    text(ctx, desc, lx + 30, ly + 13, 10, COLORS.faint);
+    ly += 32;
+  }
+  ly += 8;
   text(ctx, 'THIS RUN', lx, ly, 11, COLORS.dim, 'left', 'bold');
+  ctx.fillStyle = COLORS.line;
+  ctx.fillRect(lx, ly + 8, 330, 1);
+  ly += 28;
+  text(ctx, `HP ${run.hp} / ${run.maxHp}`, lx, ly, 13, COLORS.lime);
+  text(ctx, `DECK ${run.deck.length}`, lx + 170, ly, 13, COLORS.ink);
+  ly += 22;
+  text(ctx, `RELICS ${run.relics.length}`, lx, ly, 13, COLORS.ink);
+  text(ctx, `FIGHTS ${run.stats.fights}`, lx + 170, ly, 13, COLORS.ink);
   ly += 24;
-  text(ctx, `FLOOR ${run.floors} / ${MAP_ROWS}`, lx, ly, 13, COLORS.ink); ly += 22;
-  text(ctx, `HP ${run.hp} / ${run.maxHp}`, lx, ly, 13, COLORS.lime); ly += 22;
-  text(ctx, `DECK ${run.deck.length}`, lx, ly, 13, COLORS.ink); ly += 22;
-  text(ctx, `RELICS ${run.relics.length}`, lx, ly, 13, COLORS.ink); ly += 22;
-  text(ctx, `FIGHTS ${run.stats.fights}  ELITES ${run.stats.elites}`, lx, ly, 11, COLORS.faint); ly += 22;
+  // Depth meter: one pip per row, the current one lit.
+  for (let r = 0; r < MAP_ROWS; r += 1) {
+    const px = lx + 8 + r * 30;
+    ctx.beginPath();
+    ctx.arc(px, ly, 7, 0, Math.PI * 2);
+    ctx.fillStyle = r <= currentRow ? COLORS.lime : COLORS.panel3;
+    ctx.fill();
+    ctx.strokeStyle = r === currentRow ? COLORS.ink : COLORS.line2;
+    ctx.lineWidth = r === currentRow ? 2 : 1;
+    ctx.stroke();
+  }
+  text(ctx, `DEPTH ${Math.max(0, currentRow + 1)} / ${MAP_ROWS}`, lx + 8 + MAP_ROWS * 30, ly + 4, 10, COLORS.faint, 'left', 'bold');
+  ly += 20;
   text(ctx, `SEED ${run.seed}`, lx, ly, 10, COLORS.faint, 'left', 'normal', FONT.mono);
   text(ctx, 'Choose a glowing room to go deeper.', 640, H - 58, 12, COLORS.dim, 'center');
 }
@@ -1262,6 +1341,28 @@ function drawCombat(ctx, run, app, hitboxes, t) {
     ctx.fill();
   }
   drawHud(ctx, run);
+  // Boss fights get a title band and a phase gauge, so the final room reads as an event.
+  if (combat.isBoss) {
+    const boss = foes[0];
+    const frac = boss ? Math.max(0, boss.hp) / boss.maxHp : 0;
+    roundRect(ctx, 300, 72, 680, 34, 8);
+    ctx.fillStyle = 'rgba(20,6,12,0.88)';
+    ctx.fill();
+    ctx.strokeStyle = COLORS.spore;
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    text(ctx, 'THE HOLLOW HEART', 318, 94, 13, COLORS.spore, 'left', 'bold', FONT.display);
+    text(ctx, 'ROTMOTHER', 640, 94, 14, COLORS.blood, 'center', 'bold', FONT.display);
+    // Three phase pips, lit as the boss loses a third of her hp.
+    for (let i = 0; i < 3; i += 1) {
+      const lit = frac <= 1 - i / 3;
+      ctx.beginPath();
+      ctx.arc(900 + i * 16, 89, 4, 0, Math.PI * 2);
+      ctx.fillStyle = lit ? COLORS.blood : 'rgba(120,60,70,0.35)';
+      ctx.fill();
+    }
+    text(ctx, `PHASE ${frac > 0.66 ? 1 : frac > 0.33 ? 2 : 3}`, 962, 94, 9, COLORS.dim, 'right', 'bold');
+  }
   // Player on the left.
   drawPlayer(ctx, player, 40, 250, 170, 200, combat.energy, combat.maxEnergy);
   // Foes across the middle.
@@ -1480,27 +1581,57 @@ function drawSelect(ctx, run, hitboxes) {
 }
 
 function drawEnd(ctx, run, hitboxes, victory) {
-  panel(ctx, 300, 140, 680, 440, COLORS.peat, COLORS.line);
-  if (victory) {
-    drawCap(ctx, 640, 260, 2.6, '#ff7fb0', 1);
-    text(ctx, 'ROTMOTHER FALLS', 640, 350, 32, COLORS.lime, 'center', 'bold', FONT.display);
-    text(ctx, 'The hollow breathes again. Something new grows in her place.', 640, 380, 13, COLORS.dim, 'center');
-    text(ctx, `Floors ${run.floors} · Cards played ${run.stats.cardsPlayed} · Relics ${run.relics.length}`, 640, 410, 12, COLORS.ink, 'center');
-  } else {
-    drawCap(ctx, 640, 260, 2.6, '#4a2a30', 1);
-    text(ctx, 'THE HOLLOW TAKES YOU', 640, 350, 32, COLORS.blood, 'center', 'bold', FONT.display);
-    text(ctx, 'Your spores settle into the dark. Another grows.', 640, 380, 13, COLORS.dim, 'center');
-    text(ctx, `Floors ${run.floors} · Cards played ${run.stats.cardsPlayed} · Relics ${run.relics.length}`, 640, 410, 12, COLORS.ink, 'center');
+  // A dim field of drifting spores behind the card.
+  for (let i = 0; i < 22; i += 1) {
+    const x = (i * 211 + 60) % W;
+    const y = 80 + ((i * 137) % 560);
+    ctx.beginPath();
+    ctx.arc(x, y, 1 + (i % 3), 0, Math.PI * 2);
+    ctx.fillStyle = victory ? `rgba(184,240,90,${0.05 + (i % 4) * 0.03})` : `rgba(255,80,90,${0.04 + (i % 4) * 0.03})`;
+    ctx.fill();
   }
-  const hovered = pointer.x >= 540 && pointer.x <= 740 && pointer.y >= 470 && pointer.y <= 518;
-  roundRect(ctx, 540, 470, 200, 48, 10);
+  panel(ctx, 300, 120, 680, 480, COLORS.peat, victory ? COLORS.lime : COLORS.blood);
+  // Above the title: the mother on a death, a new cap on a win.
+  if (victory) drawCap(ctx, 640, 214, 2.2, '#b8f05a', 1);
+  else drawFoeArt(ctx, 'rotmother', 640, 210, 1.3, '#5f2f45');
+  if (victory) {
+    text(ctx, 'ROTMOTHER FALLS', 640, 306, 34, COLORS.lime, 'center', 'bold', FONT.display);
+    wrap(ctx, 'The hollow breathes again. Something new grows in her place, and it is yours.', 420, 334, 440, 13, COLORS.dim, 19, FONT.ui, 2);
+  } else {
+    text(ctx, 'THE HOLLOW TAKES YOU', 640, 306, 34, COLORS.blood, 'center', 'bold', FONT.display);
+    wrap(ctx, 'Your spores settle into the dark. Another grows where you fell.', 420, 334, 440, 13, COLORS.dim, 19, FONT.ui, 2);
+  }
+  // Run sheet: each stat in its own cell, so the eye can scan it.
+  const stats = [
+    ['FLOOR', `${run.floors} / ${MAP_ROWS}`],
+    ['CARDS PLAYED', String(run.stats.cardsPlayed)],
+    ['FIGHTS', String(run.stats.fights)],
+    ['DECK', String(run.deck.length)],
+    ['RELICS', String(run.relics.length)],
+    ['HP LEFT', `${Math.max(0, run.hp)}`],
+  ];
+  const cellW = 190;
+  stats.forEach(([label, value], i) => {
+    const x = 350 + (i % 3) * cellW;
+    const y = 386 + Math.floor(i / 3) * 46;
+    roundRect(ctx, x, y, cellW - 10, 38, 8);
+    ctx.fillStyle = COLORS.panel;
+    ctx.fill();
+    ctx.strokeStyle = COLORS.line;
+    ctx.stroke();
+    text(ctx, value, x + 12, y + 24, 16, victory ? COLORS.lime : COLORS.ink, 'left', 'bold', FONT.display);
+    text(ctx, label, x + cellW - 22, y + 24, 8, COLORS.faint, 'right', 'bold');
+  });
+  const hovered = pointer.x >= 540 && pointer.x <= 740 && pointer.y >= 518 && pointer.y <= 566;
+  roundRect(ctx, 540, 518, 200, 48, 10);
   ctx.fillStyle = hovered ? COLORS.lime2 : COLORS.panel3;
   ctx.fill();
   ctx.strokeStyle = COLORS.lime;
   ctx.lineWidth = 2;
   ctx.stroke();
-  text(ctx, 'GROW AGAIN', 640, 500, 15, hovered ? '#0a1206' : COLORS.ink, 'center', 'bold');
-  hitboxes.push({ kind: 'again', x: 540, y: 470, w: 200, h: 48 });
+  text(ctx, 'GROW AGAIN', 640, 548, 15, hovered ? '#0a1206' : COLORS.ink, 'center', 'bold');
+  hitboxes.push({ kind: 'again', x: 540, y: 518, w: 200, h: 48 });
+  text(ctx, `SEED ${run.seed}`, 640, 624, 10, COLORS.faint, 'center', 'normal', FONT.mono);
 }
 
 function drawTitle(ctx, app, hitboxes, t) {

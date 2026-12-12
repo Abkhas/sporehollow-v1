@@ -14,7 +14,7 @@ export const START_DECK = [
   'Chitin Ward', 'Chitin Ward', 'Chitin Ward', 'Chitin Ward',
   'Grub Feast',
 ];
-export const START_HP = 70;
+export const START_HP = 80;
 export const START_ENERGY = 3;
 export const HAND_SIZE = 5;
 export const MAX_HAND = 10;
@@ -28,7 +28,7 @@ function makeCard(name, up = false) {
 }
 
 function scaleMove(move, row) {
-  const factor = 1 + row * 0.08;
+  const factor = 1 + row * 0.06;
   const m = { ...move };
   if (m.dmg) m.dmg = Math.round(m.dmg * factor);
   if (m.block) m.block = Math.round(m.block * (1 + row * 0.12));
@@ -38,7 +38,7 @@ function scaleMove(move, row) {
 
 function scaleHp(range, row, tier) {
   const base = range[0] + (range[1] - range[0]) * 0.5;
-  const rowFactor = tier === 'boss' ? 1 + row * 0.05 : 1 + row * 0.16;
+  const rowFactor = tier === 'boss' ? 1 + row * 0.04 : tier === 'elite' ? 1 + row * 0.08 : 1 + row * 0.1;
   return Math.round(base * rowFactor);
 }
 
@@ -93,22 +93,19 @@ export class Run {
 
   pickFoes(room) {
     const row = room.row;
-    if (room.type === 'boss') {
-      const boss = BOSS;
-      return [{ ...boss, hp: [boss.hp[0] + row * 6, boss.hp[1] + row * 6] }];
-    }
+    if (room.type === 'boss') return [{ ...BOSS }];
     if (room.type === 'elite') {
       const pool = FOES.filter((f) => f.tier === 'elite');
       const foe = this.rng.pick(pool);
       const group = [{ ...foe }];
-      if (row >= 4 && this.rng.chance(0.5)) {
+      if (row >= 5 && this.rng.chance(0.5)) {
         const minions = FOES.filter((f) => f.tier === 'minion');
         group.push({ ...this.rng.pick(minions) });
       }
       return group;
     }
     const minions = FOES.filter((f) => f.tier === 'minion');
-    const count = row <= 1 ? this.rng.int(1, 2) : row <= 3 ? this.rng.int(2, 3) : this.rng.int(2, 3);
+    const count = row <= 1 ? this.rng.int(1, 2) : row <= 3 ? 2 : this.rng.int(2, 3);
     const picked = [];
     for (let i = 0; i < count; i += 1) picked.push({ ...this.rng.pick(minions) });
     return picked;
@@ -119,7 +116,7 @@ export class Run {
     const combatLog = [];
     const specs = this.pickFoes(room);
     const foes = specs.map((spec) => {
-      const hp = spec.final ? spec.hp[0] + row * 6 : scaleHp(spec.hp, row, spec.tier);
+      const hp = spec.final ? spec.hp[0] : scaleHp(spec.hp, row, spec.tier);
       const foe = C.makeCombatant({ name: spec.name, hp, maxHp: hp, art: spec.art, moves: spec.moves.map((m) => scaleMove(m, row)), tier: spec.tier });
       foe.final = !!spec.final;
       foe.gateway = !!spec.gateway;
@@ -216,6 +213,9 @@ export class Run {
     const carry = combat.nextBlock ?? 0;
     combat.nextBlock = 0;
     player.block = (this.hasRelic('Beetle Shell') ? Math.min(player.block, 3) : 0) + carry;
+    // WITHER and ROT are debuffs: they fade by one each turn instead of stacking forever.
+    player.status.wither = Math.max(0, player.status.wither - 1);
+    player.status.rot = Math.max(0, player.status.rot - 1);
     if (player.status.spore > 0) {
       C.hit(combat.log, null, player, player.status.spore);
       player.status.spore -= 1;
@@ -483,6 +483,14 @@ export class Run {
       } else {
         this.offerRewards(combat.isElite ? 'elite' : 'fight');
       }
+    } else if (combat.player.hp <= 0) {
+      // The player can die on their own turn (thorns, self-damage).
+      combat.player.dead = true;
+      combat.over = true;
+      combat.won = false;
+      this.hp = 0;
+      this.screen = 'gameover';
+      this.finished = 'dead';
     }
   }
 
@@ -612,7 +620,10 @@ export class Run {
   applyEventChoice(choice) {
     const cost = choice.cost ?? {};
     if (cost.hp) this.hp -= cost.hp;
-    if (cost.maxHp) this.maxHp -= cost.maxHp;
+    if (cost.maxHp) {
+      this.maxHp = Math.max(1, this.maxHp - cost.maxHp);
+      this.hp = Math.min(this.hp, this.maxHp);
+    }
     if (this.hp <= 0) {
       this.hp = 0;
       this.screen = 'gameover';

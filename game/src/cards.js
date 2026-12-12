@@ -15,10 +15,10 @@ function card(name, type, rarity, cost, text, effect, target = NONE, up = null, 
 
 export const CARDS = [
   // ---- STARTING DECK ----
-  card('Mycelial Jab', 'A', 'C', 1, 'Deal 6 damage.', { dmg: 6 }, A, { cost: 1, effect: { dmg: 9 }, text: 'Deal 9 damage.' }),
-  card('Mycelial Jab', 'A', 'C', 1, 'Deal 6 damage.', { dmg: 6 }, A, { cost: 1, effect: { dmg: 9 }, text: 'Deal 9 damage.' }),
-  card('Mycelial Jab', 'A', 'C', 1, 'Deal 6 damage.', { dmg: 6 }, A, { cost: 1, effect: { dmg: 9 }, text: 'Deal 9 damage.' }),
-  card('Mycelial Jab', 'A', 'C', 1, 'Deal 6 damage.', { dmg: 6 }, A, { cost: 1, effect: { dmg: 9 }, text: 'Deal 9 damage.' }),
+  card('Mycelial Jab', 'A', 'C', 1, 'Deal 7 damage.', { dmg: 7 }, A, { cost: 1, effect: { dmg: 10 }, text: 'Deal 10 damage.' }),
+  card('Mycelial Jab', 'A', 'C', 1, 'Deal 7 damage.', { dmg: 7 }, A, { cost: 1, effect: { dmg: 10 }, text: 'Deal 10 damage.' }),
+  card('Mycelial Jab', 'A', 'C', 1, 'Deal 7 damage.', { dmg: 7 }, A, { cost: 1, effect: { dmg: 10 }, text: 'Deal 10 damage.' }),
+  card('Mycelial Jab', 'A', 'C', 1, 'Deal 7 damage.', { dmg: 7 }, A, { cost: 1, effect: { dmg: 10 }, text: 'Deal 10 damage.' }),
   card('Chitin Ward', 'S', 'C', 1, 'Gain 5 SHELL.', { block: 5 }, SELF, { cost: 1, effect: { block: 8 }, text: 'Gain 8 SHELL.' }),
   card('Chitin Ward', 'S', 'C', 1, 'Gain 5 SHELL.', { block: 5 }, SELF, { cost: 1, effect: { block: 8 }, text: 'Gain 8 SHELL.' }),
   card('Chitin Ward', 'S', 'C', 1, 'Gain 5 SHELL.', { block: 5 }, SELF, { cost: 1, effect: { block: 8 }, text: 'Gain 8 SHELL.' }),

@@ -63,6 +63,19 @@ export function stageShot(name, seed) {
     return baseApp(run);
   }
 
+  if (name === 'end' || name === 'victory') {
+    const run = new Run(seed + 9);
+    giveRelics(run, ['Spore Sack', 'Bent Fork', 'Chitin Chip', 'Marrow Spool']);
+    run.floors = 7;
+    run.stats.cardsPlayed = 148;
+    run.stats.fights = 11;
+    run.hp = name === 'victory' ? 23 : 0;
+    run.deck.push({ uid: extraUid++, def: CARDS.find((c) => c.name === 'Spore Apocalypse') });
+    run.screen = name === 'victory' ? 'victory' : 'gameover';
+    run.finished = run.screen;
+    return baseApp(run);
+  }
+
   if (name === 'fork') {
     const run = new Run(seed + 5);
     giveRelics(run, ['Spore Sack', 'Sour Cap', 'Bloom Jar', 'Wet Bark']);

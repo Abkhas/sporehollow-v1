@@ -80,8 +80,8 @@ export const FOES = [
     { name: 'Petal Storm', dmg: 8, hits: 2, bloom: 2 }, { name: 'Command', buff: 3, block: 8 }, { name: 'Wrath', dmg: 25 } ] },
 
   // ---- FINAL BOSS ----
-  { name: 'ROTMOTHER', tier: 'boss', hp: [260, 260], art: 'rotmother', final: true, moves: [
-    { name: 'Rot Caress', dmg: 12, rot: 2 }, { name: 'Mother\'s Spores', dmg: 6, hits: 3, spore: 3 }, { name: 'Embrace', dmg: 22 }, { name: 'Regrow the Hollow', block: 20, heal: 12 }, { name: 'Birth', buff: 4, dmg: 10 } ] },
+  { name: 'ROTMOTHER', tier: 'boss', hp: [200, 200], art: 'rotmother', final: true, moves: [
+    { name: 'Rot Caress', dmg: 10, rot: 2 }, { name: 'Mother\'s Spores', dmg: 5, hits: 3, spore: 2 }, { name: 'Embrace', dmg: 18 }, { name: 'Regrow the Hollow', block: 14, heal: 8 }, { name: 'Birth', buff: 3, dmg: 8 } ] },
 ];
 
 export function foesOfTier(tier) {

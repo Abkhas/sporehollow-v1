@@ -68,7 +68,7 @@ export function hit(log, source, target, base, opts = {}) {
     target.hp -= dmg - absorbed;
   }
   log.push({ kind: 'hit', source, target, amount: dmg, pierce: !!opts.pierce });
-  if (target.status.thorns && source && !source.isPlayer) {
+  if (target.status.thorns && source && source !== target) {
     const back = target.status.thorns + (opts.thornsBonus ?? 0);
     source.hp -= back;
     log.push({ kind: 'hit', source: target, target: source, amount: back, thorns: true });
