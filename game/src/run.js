@@ -238,7 +238,9 @@ export class Run {
       this.finished = 'dead';
       return;
     }
-    let energy = combat.maxEnergy + combat.bonusEnergy + (this.maxEnergyBonus ?? 0);
+    // "next turn" SAP is spent once: it joins this turn's energy and is then cleared.
+    let energy = combat.maxEnergy + combat.bonusEnergy + (this.maxEnergyBonus ?? 0) + (combat.nextEnergyBonus ?? 0);
+    combat.nextEnergyBonus = 0;
     if (this.hasRelic('Tiny Bell') && combat.turn === 1) energy += 1;
     if (this.hasRelic('Hollow Crown') && combat.turn === 1) energy += 2;
     if (this.hasRelic('Fungal Clock') && combat.turn % 3 === 0) energy += 2;
@@ -371,7 +373,7 @@ export class Run {
     }
     if (e.gainEnergy) combat.energy += e.gainEnergy;
     if (e.loseEnergy) combat.energy = Math.max(0, combat.energy - e.loseEnergy);
-    if (e.nextEnergy) combat.bonusEnergy += e.nextEnergy;
+    if (e.nextEnergy) combat.nextEnergyBonus = (combat.nextEnergyBonus ?? 0) + e.nextEnergy;
     if (e.energyOnKill && target && C.isDead(target)) combat.energy += e.energyOnKill;
     if (e.energyIfSpore && target && target.status.spore > 0) combat.energy += e.energyIfSpore;
     if (e.healOnKill && target && C.isDead(target)) C.heal(log, player, e.healOnKill + (this.hasRelic('Dew Drop') ? 2 : 0));
