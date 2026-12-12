@@ -94,6 +94,11 @@ export function hit(log, source, target, base, opts = {}) {
     const back = target.status.thorns + (opts.thornsBonus ?? 0);
     source.hp -= back;
     log.push({ kind: 'hit', source: target, target: source, amount: back, thorns: true });
+    // THORNS can kill the attacker: mark it dead now, or it keeps its turn with hp below 0.
+    if (source.hp <= 0 && !source.dead) {
+      source.dead = true;
+      log.push({ kind: 'death', target: source });
+    }
   }
   if (target.hp <= 0) {
     target.dead = true;

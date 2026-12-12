@@ -473,7 +473,9 @@ export class Run {
         if (move.dmg) {
           const hits = move.hits ?? 1;
           for (let i = 0; i < hits; i += 1) {
-            if (player.hp <= 0) break;
+            // A hit that kills the player ends the move, and THORNS can kill the foe between
+            // hits: a dead attacker lands nothing more.
+            if (player.hp <= 0 || C.isDead(foe)) break;
             C.hit(combat.log, foe, player, C.moveHit(foe, move.dmg), { thornsBonus: this.hasRelic('Thorn Crown') ? 2 : 0 });
           }
         }
