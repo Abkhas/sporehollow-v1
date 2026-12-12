@@ -1080,7 +1080,10 @@ function drawIntent(ctx, foe, player, x, y, rotDouble = false, sporeBonus = 0) {
       if (player.status.rot) terms.push('x ROT 1.5');
       const total = one * hits;
       const shell = Math.min(player.block, total);
-      math.push(`${terms.join(' ')} = ${one}${hits > 1 ? ` x ${hits} hits = ${total}` : ''}${shell ? `, ${shell} eaten by SHELL` : ''}${shell < total ? `, ${total - shell} to hp` : ''}`);
+      // THORNS answers every hit, absorbed or not.
+      const through = total - shell;
+      const thorns = player.status.thorns ? hits * player.status.thorns : 0;
+      math.push(`${terms.join(' ')} = ${one}${hits > 1 ? ` x ${hits} hits = ${total}` : ''}${shell ? `, ${shell} eaten by SHELL` : ''}${through ? `, ${through} to hp` : ''}${thorns ? `, ${thorns} THORNS back` : ''}`);
     }
     // The spores are the player's, so the tick carries the player's BLOOM and the foe's ROT:
     // the foe's own BLOOM never raises the damage it takes from SPORE.
