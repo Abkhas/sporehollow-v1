@@ -149,13 +149,18 @@ export function tickRegrowth(log, c, mult = 1) {
   }
 }
 
-/** Roll the next intent for a foe from its move list (deterministic: the list is cycled). */
+/**
+ * Roll the next intent for a foe from its move list (deterministic: the list is cycled).
+ * A boss keeps one more move per phase: phase 1 has the last three moves still hidden, so
+ * the phase pips mean something in the fight and not only in the title band.
+ */
 export function rollIntent(foe, rng) {
   if (foe.moves.length === 0) {
     foe.intent = null;
     return;
   }
-  const move = foe.moves[foe.moveIndex % foe.moves.length];
+  const pool = foe.final ? foe.moves.slice(0, Math.max(1, foe.moves.length - 3 + (foe.phase ?? 1))) : foe.moves;
+  const move = pool[foe.moveIndex % pool.length];
   foe.moveIndex += 1;
   foe.intent = move;
 }
