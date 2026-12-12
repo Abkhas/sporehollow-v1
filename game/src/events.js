@@ -11,7 +11,7 @@ export const EVENTS = [
     { label: 'COMPOST: Heal 10 for a card', verb: 'heal', value: 10, cost: { card: true } },
     { label: 'Decline', verb: 'none' } ] },
   { name: 'Spore Fountain', text: 'A fountain bubbles with pale spores. It smells of sweet rot.', choices: [
-    { label: 'GRAFT: Drink deep (+2 SAP each turn, -6 max hp)', verb: 'permanentEnergy', value: 1, cost: { maxHp: 6 } },
+    { label: 'GRAFT: Drink deep (+1 SAP each turn, -6 max hp)', verb: 'permanentEnergy', value: 1, cost: { maxHp: 6 } },
     { label: 'COMPOST: Wash a card away', verb: 'removeCard', cost: {} },
     { label: 'Fill a flask (heal 5)', verb: 'heal', value: 5 } ] },
   { name: 'The Rot Garden', text: 'Rotmother\'s garden, untended. The flowers turn to follow you.', choices: [
@@ -20,10 +20,10 @@ export const EVENTS = [
     { label: 'Step back', verb: 'none' } ] },
   { name: 'Chitin Smith', text: 'A beetle in an apron hammers something on an anvil of shell.', choices: [
     { label: 'GRAFT: Upgrade a card', verb: 'upgradeCard', cost: { hp: 5 } },
-    { label: 'COMPOST: Trade a card for 10 SHELL next fight', verb: 'removeCard', value: 'shell', cost: {} },
+    { label: 'COMPOST: Trade a card away', verb: 'removeCard', cost: {} },
     { label: 'Leave', verb: 'none' } ] },
   { name: 'Whispering Husk', text: 'A hollow husk whispers your name in a voice you almost know.', choices: [
-    { label: 'GRAFT: Listen (+1 max hp per card?)', verb: 'maxHp', value: 8, cost: { hp: 4 } },
+    { label: 'GRAFT: Listen (-4 hp, +8 max hp)', verb: 'maxHp', value: 8, cost: { hp: 4 } },
     { label: 'COMPOST: Burn a card', verb: 'removeCard', cost: {} },
     { label: 'Cover your ears', verb: 'none' } ] },
   { name: 'Bog Mirror', text: 'Your reflection blinks a half-second late.', choices: [
@@ -32,7 +32,7 @@ export const EVENTS = [
     { label: 'Look away', verb: 'none' } ] },
   { name: 'Glowworm Market', text: 'Worms trade in light. They hold out little lanterns.', choices: [
     { label: 'GRAFT: Buy a lantern relic', verb: 'addRelic', value: 'random', cost: { hp: 6 } },
-    { label: 'COMPOST: Sell a card', verb: 'removeCard', value: 'gold', cost: {} },
+    { label: 'COMPOST: Sell a card', verb: 'removeCard', cost: {} },
     { label: 'Browse', verb: 'none' } ] },
   { name: 'The Hollow Well', text: 'You hear something at the bottom. It sounds like yourself.', choices: [
     { label: 'GRAFT: Climb down (gain a mythic card)', verb: 'addCard', value: 'randomMythic', cost: { hp: 16 } },
@@ -43,7 +43,7 @@ export const EVENTS = [
     { label: 'COMPOST: Quiet them (heal 6)', verb: 'heal', value: 6, cost: {} },
     { label: 'Hum along (gain 4 SHELL next fight)', verb: 'nextShell', value: 4 } ] },
   { name: 'Rot Priest\'s Offer', text: 'A priest holds out a cup of something moving.', choices: [
-    { label: 'GRAFT: Drink (gain ROT, +3 BLOOM)', verb: 'addRelic', value: 'Rot Bottle', cost: { hp: 9 } },
+    { label: 'GRAFT: Drink (-9 hp, gain Rot Bottle)', verb: 'addRelic', value: 'Rot Bottle', cost: { hp: 9 } },
     { label: 'COMPOST: Refuse and pray (heal 8)', verb: 'heal', value: 8, cost: {} },
     { label: 'Fight the priest', verb: 'none' } ] },
   { name: 'Fungal Forge', text: 'A ring of hot stones. You could temper something here.', choices: [
@@ -95,7 +95,7 @@ export const EVENTS = [
     { label: 'COMPOST: Tend the fire (heal 14)', verb: 'heal', value: 14, cost: { card: true } },
     { label: 'Rest here', verb: 'heal', value: 6 } ] },
   { name: 'Spore Orchestra', text: 'The hollow hums in chords. It is almost beautiful.', choices: [
-    { label: 'GRAFT: Join in (gain BLOOM relic)', verb: 'addRelic', value: 'Bloom Jar', cost: { hp: 8 } },
+    { label: 'GRAFT: Join in (-8 hp, gain Bloom Jar)', verb: 'addRelic', value: 'Bloom Jar', cost: { hp: 8 } },
     { label: 'COMPOST: Silence a card', verb: 'removeCard', cost: {} },
     { label: 'Just listen (heal 5)', verb: 'heal', value: 5 } ] },
 ];

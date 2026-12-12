@@ -16,7 +16,7 @@ export const RELICS = [
   { name: 'Spore Prism', rarity: 'U', text: 'SPORE deals 1 more damage when it triggers.', art: 'prism' },
   { name: 'Rot Bottle', rarity: 'U', text: 'Whenever you apply ROT, apply 1 more.', art: 'bottle' },
   { name: 'Bloom Jar', rarity: 'U', text: 'Whenever you gain BLOOM, gain 1 more.', art: 'jar' },
-  { name: 'Hollow Needle', rarity: 'U', text: 'The first card you play each turn costs 1 less SAP (min 0).', art: 'needle' },
+  { name: 'Hollow Needle', rarity: 'U', text: 'The first card you play each turn costs 1 less energy (min 0).', art: 'needle' },
   { name: 'Marrow Spool', rarity: 'U', text: 'At the start of each turn, draw 1 extra card.', art: 'spool' },
   { name: 'Beetle Shell', rarity: 'U', text: 'At the end of each turn, keep 3 of your SHELL.', art: 'shell' },
   { name: 'Fungal Clock', rarity: 'U', text: 'Every 3rd turn, gain 2 extra SAP.', art: 'clock' },

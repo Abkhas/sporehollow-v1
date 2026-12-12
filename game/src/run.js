@@ -281,10 +281,11 @@ export class Run {
     let target = foes[Math.min(foeIndex, foes.length - 1)] ?? null;
     const e = card.def.effect;
     const log = combat.log;
+    // Cap Toss draws "that many plus 2", and that many is the hand it discards: count it first.
+    const handBefore = combat.hand.length;
     if (e.discardAll) {
       combat.discardPile.push(...combat.hand.splice(0, combat.hand.length));
     }
-    const handBefore = combat.hand.length;
     const isAttack = card.def.type === 'A';
     const attackBonus = this.hasRelic('Sour Cap') && isAttack ? 1 : 0;
     const rotBonus = this.hasRelic('Rot Bottle') ? 1 : 0;
@@ -297,11 +298,13 @@ export class Run {
     this.stats.cardsPlayed += 1;
 
     const hits = e.hits ?? 1;
-    if (e.dmg !== undefined) {
+    // dmgFromBlock is a damage source on its own (Chitin Club names no base damage), so it
+    // enters the same loop: the preview and the fight then agree on every hit.
+    if (e.dmg !== undefined || e.dmgFromBlock !== undefined) {
       for (let i = 0; i < hits; i += 1) {
         if (!target || C.isDead(target)) target = foes.find((f) => !C.isDead(f)) ?? null;
         if (!target) break;
-        let dmg = e.dmg;
+        let dmg = e.dmg ?? 0;
         if (e.execute && target.hp < target.maxHp / 2) dmg = e.execute;
         if (e.bonusIfBlock && player.block > 0) dmg += e.bonusIfBlock;
         if (e.dmgFromBlock) dmg = Math.round(player.block * e.dmgFromBlock);
@@ -786,7 +789,11 @@ export class Run {
     return this.aliveFoes().reduce((sum, f) => sum + C.intentDamage(f, this.combat.player, this.intentOpts()), 0);
   }
 
-  /** The preview options the intent math needs to match the fight: ROT Conduit and Spore Prism. */
+  /**
+   * The preview options the intent math needs to match the fight: Spore Prism and ROT Conduit
+   * both change the spore tick a foe takes. ROT Conduit does not change the hit the player
+   * takes (intentDamage never passes it to the hit), because it is the player's relic.
+   */
   intentOpts() {
     return { rotDouble: this.hasRelic('Rot Conduit'), sporeBonus: this.hasRelic('Spore Prism') ? 1 : 0 };
   }

@@ -63,7 +63,7 @@ export const CARDS = [
   card('Chitin Club', 'A', 'U', 2, 'Deal damage equal to your SHELL.', { dmgFromBlock: 1 }, A, { cost: 2, effect: { dmgFromBlock: 1.5 }, text: 'Deal damage equal to your SHELL plus half again.' }),
   card('Fragile Bloom', 'A', 'U', 1, 'Deal 14 damage. Gain 1 WITHER.', { dmg: 14, selfWither: 1 }, A, { cost: 1, effect: { dmg: 19, selfWither: 1 }, text: 'Deal 19 damage. Gain 1 WITHER.' }),
   card('Spore Ring', 'A', 'U', 1, 'Deal 3 damage to ALL enemies. Apply 1 SPORE to ALL.', { dmgAll: 3, allSpore: 1 }, ALL, { cost: 1, effect: { dmgAll: 5, allSpore: 2 }, text: 'Deal 5 damage to ALL enemies. Apply 2 SPORE to ALL.' }),
-  card('Heavy Cap', 'A', 'U', 2, 'Deal 16 damage. You cannot play attacks this turn after this.', { dmg: 16, exhaust: false }, A, { cost: 2, effect: { dmg: 22 }, text: 'Deal 22 damage.' }),
+  card('Heavy Cap', 'A', 'U', 2, 'Deal 16 damage.', { dmg: 16, exhaust: false }, A, { cost: 2, effect: { dmg: 22 }, text: 'Deal 22 damage.' }),
 
   // ---- UNCOMMON SKILLS ----
   card('Spore Shield', 'S', 'U', 1, 'Gain 8 SHELL. Apply 1 SPORE to ALL enemies.', { block: 8, allSpore: 1 }, SELF, { cost: 1, effect: { block: 11, allSpore: 2 }, text: 'Gain 11 SHELL. Apply 2 SPORE to ALL enemies.' }),

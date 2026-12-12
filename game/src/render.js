@@ -1044,6 +1044,11 @@ function drawIntent(ctx, foe, player, x, y, rotDouble = false, sporeBonus = 0) {
   if (move.wither) parts.push(`WITHER ${move.wither}`);
   if (move.heal) parts.push(`HEAL ${move.heal}`);
   if (move.buff) parts.push(`RAGE ${move.buff}`);
+  // Every effect the foe's turn applies is in the pill, including the ones that are not
+  // damage: a move that only grows THORNS or REGROWTH still says so before it lands.
+  if (move.thorns) parts.push(`THORNS ${move.thorns}`);
+  if (move.regrowth) parts.push(`REGROWTH ${move.regrowth}`);
+  if (move.enrage) parts.push('ENRAGE');
   const label = parts.join('  ') || move.name;
   ctx.font = `${10}px ${FONT.ui}`;
   const width = Math.max(56, ctx.measureText(label).width + 34);
@@ -1069,10 +1074,11 @@ function drawIntent(ctx, foe, player, x, y, rotDouble = false, sporeBonus = 0) {
       if (foe.status.sap) terms.push(`- ${Math.min(foe.status.sap, 4)} SAP`);
       if (foe.status.bloom) terms.push(`+ ${foe.status.bloom} BLOOM`);
       if (foe.status.wither) terms.push('x WITHER');
-      if (player.status.rot) terms.push(`x ROT ${rotDouble ? 2 : 1.5}`);
+      // ROT on the player raises what the player takes: 1.5, never 2 (Rot Conduit is yours).
+      if (player.status.rot) terms.push('x ROT 1.5');
       math.push(`${terms.join(' ')} = ${one}${hits > 1 ? ` x ${hits} hits` : ''}`);
     }
-    if (foe.status.spore > 0) math.push(`SPO ${foe.status.spore}${sporeBonus ? ` + ${sporeBonus}` : ''}${player.status.bloom ? ` + ${player.status.bloom} BLOOM` : ''}${player.status.wither ? ' x WITHER' : ''}${foe.status.rot ? ` x ROT ${rotDouble ? 2 : 1.5}` : ''} = ${computeDamage(player, foe, foe.status.spore + sporeBonus, { rotDouble })}`);
+    if (foe.status.spore > 0) math.push(`SPO ${foe.status.spore}${sporeBonus ? ` + ${sporeBonus}` : ''}${player.status.bloom ? ` + ${player.status.bloom} BLOOM` : ''}${foe.status.bloom ? ` + ${foe.status.bloom} BLOOM` : ''}${player.status.wither ? ' x WITHER' : ''}${foe.status.rot ? ` x ROT ${rotDouble ? 2 : 1.5}` : ''} = ${computeDamage(player, foe, foe.status.spore + sporeBonus, { rotDouble })}`);
     if (math.length) intentHover.push({ text: math.join('  ·  ') });
   }
 }
@@ -1111,7 +1117,8 @@ function drawFoe(ctx, foe, x, y, w, h, opts = {}) {
     text(ctx, String(foe.block), barX - 12, barY + 10, 10, '#07120e', 'center', 'bold');
   }
   drawStatusChips(ctx, foe, barX, barY - 20, 4);
-  if (alive) drawIntent(ctx, foe, opts.player, cx, y - 26, opts.rotDouble, opts.sporeBonus ?? 0);
+  // A dead foe keeps no intent: its next move never comes.
+  if (alive && !foe.dead) drawIntent(ctx, foe, opts.player, cx, y - 26, opts.rotDouble, opts.sporeBonus ?? 0);
   ctx.restore();
 }
 
@@ -1908,12 +1915,29 @@ function drawProof(ctx, y = H - 36) {
   text(ctx, 'ROTMOTHER', 60 + w - 20, y + 21, 11, COLORS.blood, 'right', 'bold');
 }
 
+// A foe move as the codex lists it: its damage shape plus every effect it applies, so the
+// codex and the intent pill never disagree about what a move does.
+function moveText(m) {
+  const bits = [];
+  if (m.dmg) bits.push(`${m.dmg}${m.hits ? `x${m.hits}` : ''} dmg`);
+  if (m.block) bits.push(`SHELL ${m.block}`);
+  if (m.spore) bits.push(`SPORE ${m.spore}`);
+  if (m.rot) bits.push(`ROT ${m.rot}`);
+  if (m.wither) bits.push(`WITHER ${m.wither}`);
+  if (m.heal) bits.push(`HEAL ${m.heal}`);
+  if (m.buff) bits.push(`RAGE ${m.buff}`);
+  if (m.thorns) bits.push(`THORNS ${m.thorns}`);
+  if (m.regrowth) bits.push(`REGROWTH ${m.regrowth}`);
+  if (m.enrage) bits.push('ENRAGE');
+  return `${m.name}${bits.length ? ` (${bits.join(', ')})` : ''}`;
+}
+
 function drawCodex(ctx, run, hitboxes) {
   panel(ctx, 40, 80, W - 80, H - 120, COLORS.peat, COLORS.line);
   const entries = [
     ...CARDS.map((c) => ({ title: c.name, sub: `${RARITY[c.rarity].name} ${TYPE[c.type].name}`, text: c.text, color: TYPE[c.type].color })),
     ...RELICS.map((r) => ({ title: r.name, sub: 'RELIC', text: r.text, color: COLORS.gold })),
-    ...FOES.map((f) => ({ title: f.name, sub: f.tier.toUpperCase(), text: f.moves.map((m) => `${m.name}${m.dmg ? ` (${m.dmg}${m.hits ? `x${m.hits}` : ''})` : ''}`).join(', '), color: f.final ? COLORS.spore : COLORS.blood })),
+    ...FOES.map((f) => ({ title: f.name, sub: f.tier.toUpperCase(), text: f.moves.map(moveText).join(', '), color: f.final ? COLORS.spore : COLORS.blood })),
     ...EVENTS.map((e) => ({ title: e.name, sub: 'EVENT', text: e.choices.map((c) => c.label).join(' / '), color: COLORS.bloom })),
   ];
   const tab = run.codexTab ?? 0;

@@ -71,6 +71,8 @@ export function intentDamage(foe, player, opts = {}) {
     if (tick >= foe.hp) return 0;
   }
   const hits = foe.intent.hits ?? 1;
+  // The player's ROT multiplies each hit, exactly like hit() in the foe's turn. Rot Conduit
+  // is the player's relic, so it doubles the spore tick above but never the hit the player takes.
   const each = computeDamage(foe, player, moveHit(foe, foe.intent.dmg));
   return each * hits;
 }
