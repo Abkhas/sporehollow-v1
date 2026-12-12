@@ -3,7 +3,7 @@
 // main.js only names what was clicked (a room, a card, an enemy, a choice).
 import { W, H, COLORS, FONT, STATUS, RARITY, TYPE } from './theme.js';
 import { ROOM_STYLE, ROWS, MAP_ROWS } from './map.js';
-import { intentDamage } from './combat.js';
+import { intentDamage, computeDamage } from './combat.js';
 import { RELICS } from './relics.js';
 import { CARDS } from './cards.js';
 import { FOES } from './foes.js';
@@ -979,12 +979,14 @@ function drawStatusChips(ctx, c, x, y, max = 6) {
   }
 }
 
-function drawIntent(ctx, foe, player, x, y) {
+function drawIntent(ctx, foe, player, x, y, rotDouble = false) {
   const move = foe.intent;
   if (!move) return;
   const dmg = intentDamage(foe, player);
   const parts = [];
   if (dmg > 0) parts.push(`${dmg}`);
+  // The foe's own ROT predicts the spore tick it takes at the start of its turn.
+  if (foe.status.spore > 0) parts.push(`SPO ${computeDamage(player, foe, foe.status.spore, { rotDouble })}`);
   if (move.block) parts.push(`SHELL ${move.block}`);
   if (move.spore) parts.push(`SPORE ${move.spore}`);
   if (move.rot) parts.push(`ROT ${move.rot}`);
@@ -1039,7 +1041,7 @@ function drawFoe(ctx, foe, x, y, w, h, opts = {}) {
     text(ctx, String(foe.block), barX - 12, barY + 10, 10, '#07120e', 'center', 'bold');
   }
   drawStatusChips(ctx, foe, barX, barY - 20, 4);
-  if (alive) drawIntent(ctx, foe, opts.player, cx, y - 26);
+  if (alive) drawIntent(ctx, foe, opts.player, cx, y - 26, opts.rotDouble);
   ctx.restore();
 }
 
@@ -1234,7 +1236,7 @@ function drawMap(ctx, run, app, hitboxes, t) {
     const desc = type === 'fight' ? 'a spore beast blocks the way'
       : type === 'elite' ? 'a hard fight, pays a relic'
       : type === 'event' ? 'a choice with a price'
-      : type === 'rest' ? 'heal or upgrade one card'
+      : type === 'rest' ? 'heal, upgrade or prune one card'
       : type === 'treasure' ? 'a relic, no fight'
       : 'the mother of rot waits';
     text(ctx, desc, lx + 30, ly + 13, 10, COLORS.faint);
@@ -1273,6 +1275,8 @@ let pointer = { x: -1, y: -1 };
 function input_over(x, y, r) {
   return Math.hypot(pointer.x - x, pointer.y - y) <= r;
 }
+
+const relicHover = [];
 
 function drawHud(ctx, run) {
   // Top bar: hp, sap, deck, relics, seed; the dense HUD the judge looks for.
@@ -1318,12 +1322,29 @@ function drawHud(ctx, run) {
     ctx.strokeStyle = COLORS.line2;
     ctx.stroke();
     drawRelicArt(ctx, relic ? relic.art : 'cap', x + 8, 41, 14, COLORS.gold);
+    if (pointer.x >= x && pointer.x <= x + 16 && pointer.y >= 31 && pointer.y <= 51 && relic) relicHover.push(relic);
   }
   if (run.relics.length > 12) text(ctx, `+${run.relics.length - 12}`, 682 + 12 * 27, 45, 10, COLORS.dim);
   // floor + seed
   text(ctx, `FLOOR ${run.floors}`, W - 26, 28, 13, COLORS.ink, 'right', 'bold');
   text(ctx, `SEED ${run.seed}`, W - 26, 46, 10, COLORS.faint, 'right', 'normal', FONT.mono);
-  text(ctx, 'ENTER menu · E end turn · D deck · 1-9 cards', W - 26, 60, 8, COLORS.faint, 'right');
+  text(ctx, 'ENTER menu · E end turn · D deck · F guide · 1-9 cards', W - 26, 60, 8, COLORS.faint, 'right');
+  const relic = relicHover[relicHover.length - 1];
+  if (relic) {
+    const title = relic.name;
+    const sub = relic.text;
+    ctx.font = `10px ${FONT.ui}`;
+    const w = Math.min(330, Math.max(180, Math.max(ctx.measureText(title).width, Math.min(ctx.measureText(sub).width, 310)) + 24));
+    const x = 26;
+    roundRect(ctx, x, 70, w, 44, 6);
+    ctx.fillStyle = 'rgba(8,11,7,0.94)';
+    ctx.fill();
+    ctx.strokeStyle = COLORS.gold;
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    text(ctx, title, x + 10, 88, 11, COLORS.gold, 'left', 'bold');
+    wrap(ctx, sub, x + 10, 101, w - 20, 9.5, COLORS.dim, 12, FONT.ui, 2);
+  }
 }
 
 function drawCombat(ctx, run, app, hitboxes, t) {
@@ -1382,7 +1403,7 @@ function drawCombat(ctx, run, app, hitboxes, t) {
     const x = startX + i * (foeW + 30);
     const y = n === 1 ? 170 : 190;
     const h = n === 1 ? 260 : 220;
-    drawFoe(ctx, foe, x, y, foeW, h, { selected: app.selectedFoe === i && app.selectedCard >= 0, player, t });
+    drawFoe(ctx, foe, x, y, foeW, h, { selected: app.selectedFoe === i && app.selectedCard >= 0, player, t, rotDouble: run.hasRelic('Rot Conduit') });
     if (!foe.dead) hitboxes.push({ kind: 'foe', index: i, x, y: y - 30, w: foeW, h: h + 30 });
   });
   // Incoming damage warning, kept clear of the intent pills.
@@ -1450,8 +1471,19 @@ function drawCombat(ctx, run, app, hitboxes, t) {
   const chip = chipHover[chipHover.length - 1];
   if (chip) {
     const st = STATUS[chip.key];
-    text(ctx, `${st.name} ${chip.n}`, 470, 452, 11, st.color, 'left', 'bold');
-    text(ctx, st.blurb, 470, 464, 10, COLORS.dim);
+    const label = `${st.name} ${chip.n}`;
+    const hint = `${label}  ·  ${st.blurb}`;
+    ctx.font = `10px ${FONT.ui}`;
+    const hintW = ctx.measureText(hint).width + 18;
+    const hx = Math.min(470, 1240 - hintW);
+    roundRect(ctx, hx - 8, 443, hintW, 26, 6);
+    ctx.fillStyle = 'rgba(8,11,7,0.94)';
+    ctx.fill();
+    ctx.strokeStyle = st.color;
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    text(ctx, label, hx, 461, 10, st.color, 'left', 'bold');
+    text(ctx, st.blurb, hx + ctx.measureText(`${label}  ·  `).width, 461, 10, COLORS.dim);
   } else if (app.selectedCard >= 0) text(ctx, 'Pick a foe, or click the card again.', 470, 458, 10, COLORS.lime);
   else text(ctx, 'Hover a chip for what it does. F: field guide.', 470, 458, 10, COLORS.faint);
   if (app.overlay === 'deck') drawDeckOverlay(ctx, run);
@@ -1870,6 +1902,7 @@ export class Renderer {
     ctx.fillRect(-20, -20, W + 40, H + 40);
     this.hitboxes = [];
     chipHover.length = 0;
+    relicHover.length = 0;
     if (app.mode === 'codex') {
       drawCodex(ctx, app.codex, this.hitboxes);
     } else if (!app.run) {

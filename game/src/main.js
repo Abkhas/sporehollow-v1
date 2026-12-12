@@ -25,6 +25,11 @@ if (shot) {
 }
 
 const input = new Input(canvas, W, H);
+// A shot may pin the pointer (&px=&py=) so hover states render in a headless screenshot.
+if (shot && params.get('px') !== null) {
+  input.x = Number(params.get('px'));
+  input.y = Number(params.get('py'));
+}
 
 function newRun(seedValue) {
   app = { ...app, mode: 'run', run: new Run(seedValue), hover: -1, selectedCard: -1, selectedFoe: 0, toast: '' };

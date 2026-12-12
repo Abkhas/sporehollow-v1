@@ -84,6 +84,13 @@ export function stageShot(name, seed) {
     return baseApp(run);
   }
 
+  if (name === 'prune') {
+    const run = new Run(seed + 13);
+    run.hp = 46;
+    run.restPrune();
+    return baseApp(run);
+  }
+
   if (name === 'fork') {
     const run = new Run(seed + 5);
     giveRelics(run, ['Spore Sack', 'Sour Cap', 'Bloom Jar', 'Wet Bark']);
