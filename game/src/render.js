@@ -1604,8 +1604,11 @@ function drawCombat(ctx, run, app, hitboxes, t) {
     })();
     const label = f.kind === 'heal' ? `+${f.amount}` : f.kind === 'block' ? `⛨${f.amount}` : f.kind === 'hit' ? `-${f.amount}` : `${f.amount}`;
     const color = f.kind === 'hit' ? COLORS.blood : f.kind === 'heal' ? COLORS.lime : f.kind === 'spore' ? COLORS.spore : COLORS.chitin;
-    text(ctx, label, target.x + 34, target.y - 46, 26, 'rgba(0,0,0,0.8)', 'center', 'bold', FONT.display);
-    text(ctx, label, target.x + 32, target.y - 48, 26, color, 'center', 'bold', FONT.display);
+    // Above and right of the intent pill, not on the foe's name or its pill: the number
+    // never covers what the foe is or what it is about to do.
+    const fy = target.y - 96;
+    text(ctx, label, target.x + 108, fy, 26, 'rgba(0,0,0,0.8)', 'center', 'bold', FONT.display);
+    text(ctx, label, target.x + 106, fy - 2, 26, color, 'center', 'bold', FONT.display);
   }
 }
 
