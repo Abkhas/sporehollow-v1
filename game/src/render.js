@@ -1075,7 +1075,7 @@ function drawIntent(ctx, foe, player, x, y, rotDouble = false, sporeBonus = 0) {
       if (foe.buff) terms.push(`+ ${foe.buff} RAGE`);
       if (foe.status.sap) terms.push(`- ${Math.min(foe.status.sap, 4)} SAP`);
       if (foe.status.bloom) terms.push(`+ ${foe.status.bloom} BLOOM`);
-      if (foe.status.wither) terms.push('x WITHER');
+      if (foe.status.wither) terms.push(`x WITHER ${Math.max(0.25, 1 - 0.25 * Math.min(4, foe.status.wither))}`);
       // ROT on the player raises what the player takes: 1.5, never 2 (Rot Conduit is yours).
       if (player.status.rot) terms.push('x ROT 1.5');
       const total = one * hits;
@@ -1087,7 +1087,7 @@ function drawIntent(ctx, foe, player, x, y, rotDouble = false, sporeBonus = 0) {
     }
     // The spores are the player's, so the tick carries the player's BLOOM and the foe's ROT:
     // the foe's own BLOOM never raises the damage it takes from SPORE.
-    if (foe.status.spore > 0) math.push(`SPO ${foe.status.spore}${sporeBonus ? ` + ${sporeBonus}` : ''}${player.status.bloom ? ` + ${player.status.bloom} BLOOM` : ''}${player.status.wither ? ' x WITHER' : ''}${foe.status.rot ? ` x ROT ${rotDouble ? 2 : 1.5}` : ''} = ${computeDamage(player, foe, foe.status.spore + sporeBonus, { rotDouble })}`);
+    if (foe.status.spore > 0) math.push(`SPO ${foe.status.spore}${sporeBonus ? ` + ${sporeBonus}` : ''}${player.status.bloom ? ` + ${player.status.bloom} BLOOM` : ''}${player.status.wither ? ` x WITHER ${Math.max(0.25, 1 - 0.25 * Math.min(4, player.status.wither))}` : ''}${foe.status.rot ? ` x ROT ${rotDouble ? 2 : 1.5}` : ''} = ${computeDamage(player, foe, foe.status.spore + sporeBonus, { rotDouble })}`);
     if (math.length) intentHover.push({ text: math.join('  ·  ') });
   }
 }
@@ -1564,17 +1564,37 @@ function drawCombat(ctx, run, app, hitboxes, t) {
   const chip = chipHover[chipHover.length - 1];
   if (intent) {
     // The exact breakdown of the hovered intent: base, RAGE, SAP, BLOOM, WITHER, ROT, result.
-    const hint = intent.text;
+    // It wraps at the separators so a boss with two moves cannot run off the left edge.
     ctx.font = `10px ${FONT.ui}`;
-    const hintW = ctx.measureText(hint).width + 18;
+    const maxW = 760;
+    const lines = [];
+    let line = '';
+    for (const chunk of intent.text.split('  ·  ')) {
+      const next = line ? `${line}  ·  ${chunk}` : chunk;
+      if (line && ctx.measureText(next).width > maxW) {
+        lines.push(line);
+        line = chunk;
+      } else {
+        line = next;
+      }
+    }
+    if (line) lines.push(line);
+    if (lines.length > 2) {
+      // Keep two lines: the rest is cut with an ellipsis, measured so it never overflows.
+      lines[1] = lines.slice(1).join('  ·  ');
+      lines.length = 2;
+      while (lines[1].length > 4 && ctx.measureText(lines[1]).width > maxW) lines[1] = `${lines[1].slice(0, -2)}…`;
+    }
+    const hintW = Math.max(...lines.map((l) => ctx.measureText(l).width)) + 18;
     const hx = Math.min(470, 1240 - hintW);
-    roundRect(ctx, hx - 8, 443, hintW, 26, 6);
+    const boxH = lines.length === 1 ? 26 : 40;
+    roundRect(ctx, hx - 8, 469 - boxH, hintW, boxH, 6);
     ctx.fillStyle = 'rgba(8,11,7,0.94)';
     ctx.fill();
     ctx.strokeStyle = COLORS.blood;
     ctx.lineWidth = 1;
     ctx.stroke();
-    text(ctx, hint, hx, 461, 10, COLORS.ink);
+    lines.forEach((l, i) => text(ctx, l, hx, 469 - boxH + 18 + i * 14, 10, COLORS.ink));
   } else if (chip && chip.more) {
     const label = 'MORE STATUS';
     const hint = chip.more.map(({ key, n }) => `${STATUS[key].name} ${n}`).join('  ·  ');
