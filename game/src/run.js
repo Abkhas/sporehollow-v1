@@ -218,6 +218,7 @@ export class Run {
     const player = combat.player;
     combat.turn += 1;
     combat.firstCardPlayed = false;
+    combat.cardsThisTurn = 0;
     const carry = combat.nextBlock ?? 0;
     combat.nextBlock = 0;
     player.block = (this.hasRelic('Beetle Shell') ? Math.min(player.block, 3) : 0) + carry;
@@ -292,6 +293,7 @@ export class Run {
 
     combat.energy -= this.costOf(card);
     combat.firstCardPlayed = true;
+    combat.cardsThisTurn = (combat.cardsThisTurn ?? 0) + 1;
     this.stats.cardsPlayed += 1;
 
     const hits = e.hits ?? 1;
@@ -308,7 +310,7 @@ export class Run {
     }
     if (e.splash !== undefined && target) {
       const other = combat.foes.find((f) => !C.isDead(f) && f !== target);
-      if (other) C.hit(log, player, other, e.splash + attackBonus);
+      if (other) C.hit(log, player, other, e.splash + attackBonus, hitOpts);
     }
     if (e.dmgAll !== undefined) {
       for (let i = 0; i < hits; i += 1) {
@@ -320,18 +322,18 @@ export class Run {
       for (const f of combat.foes) if (!C.isDead(f)) C.hit(log, player, f, e.dmgAllBloom + attackBonus, hitOpts);
     }
     if (e.dmgAllThorns !== undefined) {
-      for (const f of combat.foes) if (!C.isDead(f)) C.hit(log, player, f, player.status.thorns + e.dmgAllThorns + attackBonus);
+      for (const f of combat.foes) if (!C.isDead(f)) C.hit(log, player, f, player.status.thorns + e.dmgAllThorns + attackBonus, hitOpts);
     }
     if (e.dmgAllSpore !== undefined) {
-      for (const f of combat.foes) if (!C.isDead(f)) C.hit(log, player, f, (f.status.spore ?? 0) * e.dmgAllSpore + attackBonus);
+      for (const f of combat.foes) if (!C.isDead(f)) C.hit(log, player, f, (f.status.spore ?? 0) * e.dmgAllSpore + attackBonus, hitOpts);
     }
     if (e.dmgPerPlay !== undefined && target) {
-      C.hit(log, player, target, e.dmgPerPlay * this.stats.cardsPlayed + attackBonus);
+      C.hit(log, player, target, e.dmgPerPlay * combat.cardsThisTurn + attackBonus, hitOpts);
     }
     if (e.block !== undefined) C.gainBlock(log, player, e.block, this.hasRelic('Root Ring') ? 1 : 0);
     if (e.blockIntent) {
       let incoming = 0;
-      for (const f of foes) incoming += C.intentDamage(f, player);
+      for (const f of foes) incoming += C.intentDamage(f, player, this.intentOpts());
       C.gainBlock(log, player, incoming + (e.block ?? 0), this.hasRelic('Root Ring') ? 1 : 0);
     }
     if (e.blockPerHand) C.gainBlock(log, player, e.blockPerHand * combat.hand.length, this.hasRelic('Root Ring') ? 1 : 0);
@@ -781,7 +783,12 @@ export class Run {
 
   incomingDamage() {
     if (!this.combat) return 0;
-    return this.aliveFoes().reduce((sum, f) => sum + C.intentDamage(f, this.combat.player), 0);
+    return this.aliveFoes().reduce((sum, f) => sum + C.intentDamage(f, this.combat.player, this.intentOpts()), 0);
+  }
+
+  /** The preview options the intent math needs to match the fight: ROT Conduit and Spore Prism. */
+  intentOpts() {
+    return { rotDouble: this.hasRelic('Rot Conduit'), sporeBonus: this.hasRelic('Spore Prism') ? 1 : 0 };
   }
 
   /** Autopilot used by the screenshot scenes and by the demo: play greedily, then end. */

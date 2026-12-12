@@ -34,13 +34,13 @@ export const FONT = {
 
 // Status effects, shown in the HUD, on cards and in the codex.
 export const STATUS = {
-  spore: { name: 'SPORE', color: COLORS.spore, blurb: 'Takes damage equal to its stacks at its turn start, then loses 1.' },
-  bloom: { name: 'BLOOM', color: COLORS.bloom, blurb: 'Adds its stacks to every attack you make.' },
-  wither: { name: 'WITHER', color: '#b39ddb', blurb: 'Deals 25% less per stack, at most 100% less.' },
+  spore: { name: 'SPORE', color: COLORS.spore, blurb: 'At its turn start, takes damage equal to its stacks (plus BLOOM, then ROT), then loses 1.' },
+  bloom: { name: 'BLOOM', color: COLORS.bloom, blurb: 'Adds its stacks to every attack and every SPORE tick.' },
+  wither: { name: 'WITHER', color: '#b39ddb', blurb: 'Deals 25% less per stack, at most 75% less.' },
   rot: { name: 'ROT', color: COLORS.rot, blurb: 'Takes 50% more damage, 100% with Rot Conduit.' },
   regrowth: { name: 'REGROWTH', color: COLORS.lime, blurb: 'Heals its stacks at turn end, then loses 1.' },
   thorns: { name: 'THORNS', color: COLORS.chitin, blurb: 'Deals its stacks back to whoever hits it.' },
-  sap: { name: 'SAP', color: COLORS.sap, blurb: 'Loses its stacks of energy at turn start, then 1 less.' },
+  sap: { name: 'SAP', color: COLORS.sap, blurb: 'On a foe: its next hit is 1 weaker per stack (max 4). On you: energy is 1 lower per stack at turn start. Then 1 fades.' },
   haste: { name: 'HASTE', color: '#7fd7ff', blurb: 'Draws that many extra cards, then loses 1.' },
 };
 

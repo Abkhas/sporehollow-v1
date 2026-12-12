@@ -3,6 +3,7 @@
 // game itself renders, and the same seed always gives the same frame.
 import { Run } from './run.js';
 import { CARDS } from './cards.js';
+import { cardDamage } from './combat.js';
 
 function baseApp(run) {
   return { mode: 'run', run, hover: -1, selectedCard: -1, selectedFoe: 0, toast: '', overlay: null, proof: false };
@@ -119,11 +120,16 @@ export function stageShot(name, seed) {
   run.combat.player.status.bloom = 2;
   run.combat.player.status.thorns = 2;
   if (run.combat.foes[0]) {
-    run.combat.foes[0].status.spore = 4;
-    run.combat.foes[0].status.rot = 2;
-    floatOn(run, run.combat.foes[0], 13, 'hit');
+    const foe = run.combat.foes[0];
+    foe.status.spore = 4;
+    foe.status.rot = 2;
+    // The floating hit is the real number the hand's first attack would deal, not a decoration.
+    const attackCard = run.combat.hand.find((c) => c.def.type === 'A');
+    const amount = attackCard
+      ? cardDamage(run.combat.player, attackCard.def, foe, { attackBonus: run.hasRelic('Sour Cap') ? 1 : 0, rotDouble: run.hasRelic('Rot Conduit') })
+      : null;
+    if (amount) floatOn(run, foe, amount, 'hit');
   }
-  floatOn(run, null, 4, 'spore');
   const app = baseApp(run);
   app.proof = true;
   if (name === 'guide') app.overlay = 'guide';

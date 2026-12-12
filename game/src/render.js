@@ -3,7 +3,7 @@
 // main.js only names what was clicked (a room, a card, an enemy, a choice).
 import { W, H, COLORS, FONT, STATUS, RARITY, TYPE } from './theme.js';
 import { ROOM_STYLE, ROWS, MAP_ROWS } from './map.js';
-import { intentDamage, computeDamage, moveHit } from './combat.js';
+import { intentDamage, computeDamage, moveHit, cardDamage } from './combat.js';
 import { RELICS } from './relics.js';
 import { CARDS } from './cards.js';
 import { FOES } from './foes.js';
@@ -950,7 +950,42 @@ function drawCard(ctx, card, x, y, w, h, opts = {}) {
   text(ctx, String(cost), x + 18, y + h - 11, 15, COLORS.gold, 'center', 'bold');
   text(ctx, rarity.name, x + w - 10, y + h - 12, 7.5, rarity.color, 'right', 'bold');
   if (def.isUpgraded) text(ctx, '+', x + w - 12, y + 22, 16, COLORS.lime, 'right', 'bold');
+  // The live number this card would deal right now, with BLOOM, WITHER, ROT and relics applied.
+  if (opts.preview) {
+    ctx.font = `9px ${FONT.ui}`;
+    const pw = ctx.measureText(opts.preview).width;
+    roundRect(ctx, x + w - pw - 20, y + 58, pw + 12, 15, 5);
+    ctx.fillStyle = 'rgba(5,8,5,0.82)';
+    ctx.fill();
+    ctx.strokeStyle = COLORS.lime2;
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    text(ctx, opts.preview, x + w - pw - 14, y + 69, 9, COLORS.lime, 'left', 'bold');
+  }
   ctx.restore();
+}
+
+// The live damage of a hand card against the target foe, from the same formula the play uses:
+// Sour Cap, BLOOM, WITHER, ROT (and Rot Conduit), execute, bonus-if-SHELL and per-play scaling.
+// Multi-hit cards show the per-hit number times the hits, not a total the foe's hp may change.
+function cardPreview(run, card, foeIndex) {
+  const combat = run.combat;
+  if (!combat) return null;
+  const foes = run.aliveFoes();
+  if (foes.length === 0) return null;
+  const e = card.def.effect;
+  // Area damage lands differently on each foe (their ROT differs), so it gets no single number.
+  if (e.dmgAll !== undefined || e.dmgAllBloom !== undefined || e.dmgAllThorns !== undefined || e.dmgAllSpore !== undefined) return null;
+  const foe = foes[Math.min(foeIndex, foes.length - 1)];
+  const one = cardDamage(combat.player, card.def, foe, {
+    attackBonus: run.hasRelic('Sour Cap') && card.def.type === 'A' ? 1 : 0,
+    rotDouble: run.hasRelic('Rot Conduit'),
+    // The play counts the card itself, so a per-play card previews as the next one played.
+    cardsThisTurn: (combat.cardsThisTurn ?? 0) + (e.dmgPerPlay !== undefined ? 1 : 0),
+  });
+  if (one === null) return null;
+  const hits = e.hits ?? 1;
+  return hits > 1 ? `DMG ${one}x${hits}` : `DMG ${one}`;
 }
 
 // Status chips. On the combat screen each hovered chip queues its full name and rules line, drawn
@@ -959,11 +994,10 @@ const chipHover = [];
 const intentHover = [];
 
 function drawStatusChips(ctx, c, x, y, max = 6) {
-  let i = 0;
+  const present = Object.keys(STATUS).filter((key) => (c.status[key] ?? 0) > 0);
   let xx = x;
-  for (const key of Object.keys(STATUS)) {
-    const n = c.status[key] ?? 0;
-    if (!n) continue;
+  for (const key of present.slice(0, max)) {
+    const n = c.status[key];
     const color = STATUS[key].color;
     roundRect(ctx, xx, y, 34, 15, 7);
     ctx.fillStyle = 'rgba(8,11,7,0.85)';
@@ -975,8 +1009,18 @@ function drawStatusChips(ctx, c, x, y, max = 6) {
     text(ctx, String(n), xx + 30, y + 11, 8, COLORS.ink, 'right', 'bold');
     if (pointer.x >= xx && pointer.x <= xx + 34 && pointer.y >= y && pointer.y <= y + 15) chipHover.push({ key, n });
     xx += 37;
-    i += 1;
-    if (i >= max) break;
+  }
+  // Anything past the cap is still counted, not dropped: a +N chip lists the rest on hover.
+  const hidden = present.slice(max).map((key) => ({ key, n: c.status[key] }));
+  if (hidden.length) {
+    roundRect(ctx, xx, y, 28, 15, 7);
+    ctx.fillStyle = 'rgba(8,11,7,0.85)';
+    ctx.fill();
+    ctx.strokeStyle = COLORS.dim;
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    text(ctx, `+${hidden.length}`, xx + 14, y + 11, 8, COLORS.dim, 'center', 'bold');
+    if (pointer.x >= xx && pointer.x <= xx + 28 && pointer.y >= y && pointer.y <= y + 15) chipHover.push({ more: hidden });
   }
 }
 
@@ -984,10 +1028,14 @@ function drawIntent(ctx, foe, player, x, y, rotDouble = false, sporeBonus = 0) {
   const move = foe.intent;
   if (!move) return;
   const hits = move.hits ?? 1;
-  const dmg = intentDamage(foe, player);
+  const dmg = intentDamage(foe, player, { rotDouble, sporeBonus });
+  const sporeTick = foe.status.spore > 0 ? computeDamage(player, foe, foe.status.spore + sporeBonus, { rotDouble }) : 0;
+  const sporeKills = sporeTick > 0 && sporeTick >= foe.hp;
   const parts = [];
-  // A multi-hit move shows its total and its shape: 12 (2x6).
+  // A multi-hit move shows its total and its shape: 12 (2x6). A foe the spore tick kills
+  // shows no hit at all, because the fight resolves the tick before the move.
   if (dmg > 0) parts.push(hits > 1 ? `${dmg} (${hits}x${dmg / hits})` : `${dmg}`);
+  else if (sporeKills && move.dmg) parts.push('NO HIT');
   // The foe's own ROT and the player's Spore Prism predict the spore tick it takes at its turn.
   if (foe.status.spore > 0) parts.push(`SPO ${computeDamage(player, foe, foe.status.spore + sporeBonus, { rotDouble })}`);
   if (move.block) parts.push(`SHELL ${move.block}`);
@@ -1012,6 +1060,7 @@ function drawIntent(ctx, foe, player, x, y, rotDouble = false, sporeBonus = 0) {
   const px = x - width / 2;
   if (pointer.x >= px && pointer.x <= px + width && pointer.y >= y && pointer.y <= y + 20) {
     const math = [];
+    if (sporeKills && move.dmg) math.push(`SPO ${foe.status.spore}${sporeBonus ? ` + ${sporeBonus}` : ''} = ${sporeTick} kills first: the move never lands`);
     if (dmg > 0) {
       const hits = move.hits ?? 1;
       const one = computeDamage(foe, player, moveHit(foe, move.dmg));
@@ -1451,7 +1500,7 @@ function drawCombat(ctx, run, app, hitboxes, t) {
     const hovered = pointer.x >= x && pointer.x <= x + CARD_W && pointer.y >= y && pointer.y <= y + CARD_H;
     const selected = app.selectedCard === i;
     const playable = run.canPlay(card);
-    drawCard(ctx, card, x, y, CARD_W, CARD_H, { selected, lift: selected ? 26 : hovered ? 12 : 0, playable, cost: run.costOf(card) });
+    drawCard(ctx, card, x, y, CARD_W, CARD_H, { selected, lift: selected ? 26 : hovered ? 12 : 0, playable, cost: run.costOf(card), preview: hovered ? cardPreview(run, card, app.selectedFoe ?? 0) : null });
     hitboxes.push({ kind: 'card', index: i, x, y: y - 26, w: CARD_W, h: CARD_H + 26 });
   });
   // Draw/discard/exhaust piles, as chips above the hand.
@@ -1504,21 +1553,34 @@ function drawCombat(ctx, run, app, hitboxes, t) {
     ctx.lineWidth = 1;
     ctx.stroke();
     text(ctx, hint, hx, 461, 10, COLORS.ink);
+  } else if (chip && chip.more) {
+    const label = 'MORE STATUS';
+    const hint = chip.more.map(({ key, n }) => `${STATUS[key].name} ${n}`).join('  ·  ');
+    ctx.font = `10px ${FONT.ui}`;
+    const hintW = Math.max(ctx.measureText(hint).width, ctx.measureText(label).width) + 18;
+    const hx = Math.min(470, 1240 - hintW);
+    roundRect(ctx, hx - 8, 437, hintW, 34, 6);
+    ctx.fillStyle = 'rgba(8,11,7,0.94)';
+    ctx.fill();
+    ctx.strokeStyle = COLORS.line2;
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    text(ctx, label, hx, 451, 10, COLORS.dim, 'left', 'bold');
+    text(ctx, hint, hx, 466, 10, COLORS.ink);
   } else if (chip) {
     const st = STATUS[chip.key];
     const label = `${st.name} ${chip.n}`;
-    const hint = `${label}  ·  ${st.blurb}`;
     ctx.font = `10px ${FONT.ui}`;
-    const hintW = ctx.measureText(hint).width + 18;
+    const hintW = Math.max(ctx.measureText(label).width, ctx.measureText(st.blurb).width) + 18;
     const hx = Math.min(470, 1240 - hintW);
-    roundRect(ctx, hx - 8, 443, hintW, 26, 6);
+    roundRect(ctx, hx - 8, 437, hintW, 34, 6);
     ctx.fillStyle = 'rgba(8,11,7,0.94)';
     ctx.fill();
     ctx.strokeStyle = st.color;
     ctx.lineWidth = 1;
     ctx.stroke();
-    text(ctx, label, hx, 461, 10, st.color, 'left', 'bold');
-    text(ctx, st.blurb, hx + ctx.measureText(`${label}  ·  `).width, 461, 10, COLORS.dim);
+    text(ctx, label, hx, 451, 10, st.color, 'left', 'bold');
+    text(ctx, st.blurb, hx, 466, 10, COLORS.dim);
   } else if (app.selectedCard >= 0) text(ctx, 'Pick a foe, or click the card again.', 470, 458, 10, COLORS.lime);
   else text(ctx, 'Hover a chip for what it does. F: field guide.', 470, 458, 10, COLORS.faint);
   if (app.overlay === 'deck') drawDeckOverlay(ctx, run);

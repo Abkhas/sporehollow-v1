@@ -61,10 +61,15 @@ export function moveHit(foe, base) {
 /**
  * The damage a move would deal to the player, for intents and blockIntent cards. It runs the
  * same per-hit formula as the foe's turn (moveHit, then computeDamage with the player's ROT),
- * so the pill never promises a number the fight then breaks.
+ * so the pill never promises a number the fight then breaks. The spore tick lands before the
+ * move: a foe the tick would kill never gets to swing, so it counts as 0.
  */
-export function intentDamage(foe, player) {
+export function intentDamage(foe, player, opts = {}) {
   if (!foe.intent || !foe.intent.dmg) return 0;
+  if (foe.status.spore > 0) {
+    const tick = computeDamage(player, foe, foe.status.spore + (opts.sporeBonus ?? 0), { rotDouble: opts.rotDouble });
+    if (tick >= foe.hp) return 0;
+  }
   const hits = foe.intent.hits ?? 1;
   const each = computeDamage(foe, player, moveHit(foe, foe.intent.dmg));
   return each * hits;
@@ -154,13 +159,18 @@ export function rollIntent(foe, rng) {
 export function cardDamage(player, card, foe = null, opts = {}) {
   const e = card.effect;
   let base = null;
-  if (e.dmg !== undefined) base = e.dmg;
+  if (e.dmg !== undefined) {
+    base = e.dmg;
+    if (e.execute && foe && foe.hp < foe.maxHp / 2) base = e.execute;
+    if (e.bonusIfBlock && player.block > 0) base += e.bonusIfBlock;
+  }
   if (e.dmgFromBlock !== undefined) base = Math.round(player.block * e.dmgFromBlock);
   if (e.dmgAll !== undefined) base = e.dmgAll;
-  if (e.dmgAllBloom !== undefined) base = e.dmgAllBloom + (player.status.bloom ?? 0);
+  // BLOOM is added once, by computeDamage: the card names only its own base.
+  if (e.dmgAllBloom !== undefined) base = e.dmgAllBloom;
   if (e.dmgAllThorns !== undefined) base = (player.status.thorns ?? 0) + e.dmgAllThorns;
   if (e.dmgAllSpore !== undefined) base = ((foe && foe.status.spore) ?? 0) * e.dmgAllSpore;
-  if (e.dmgPerPlay !== undefined) base = e.dmgPerPlay * (opts.cardsPlayed ?? 0);
+  if (e.dmgPerPlay !== undefined) base = e.dmgPerPlay * (opts.cardsThisTurn ?? 0);
   if (base === null) return null;
   return computeDamage(player, foe, base + (opts.attackBonus ?? 0), { rotDouble: opts.rotDouble });
 }
