@@ -36,7 +36,7 @@ export const FONT = {
 export const STATUS = {
   spore: { name: 'SPORE', color: COLORS.spore, blurb: 'At its turn start, takes damage equal to its stacks (plus BLOOM, then ROT), then loses 1.' },
   bloom: { name: 'BLOOM', color: COLORS.bloom, blurb: 'Adds its stacks to every attack and every SPORE tick.' },
-  wither: { name: 'WITHER', color: '#b39ddb', blurb: 'Deals 25% less per stack, at most 75% less.' },
+  wither: { name: 'WITHER', color: '#b39ddb', blurb: 'Deals 25% less per stack, at most 4 stacks counted (75% less).' },
   rot: { name: 'ROT', color: COLORS.rot, blurb: 'Takes 50% more damage, 100% with Rot Conduit.' },
   regrowth: { name: 'REGROWTH', color: COLORS.lime, blurb: 'Heals its stacks at turn end, then loses 1.' },
   thorns: { name: 'THORNS', color: COLORS.chitin, blurb: 'Deals its stacks back to whoever hits it.' },

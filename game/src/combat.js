@@ -73,6 +73,8 @@ export function intentDamage(foe, player, opts = {}) {
   const hits = foe.intent.hits ?? 1;
   // The player's ROT multiplies each hit, exactly like hit() in the foe's turn. Rot Conduit
   // is the player's relic, so it doubles the spore tick above but never the hit the player takes.
+  // The hit ignores SHELL here: the pill is what the move deals, and the player's SHELL absorbs
+  // it in the fight, so the hover says how much SHELL would eat.
   const each = computeDamage(foe, player, moveHit(foe, foe.intent.dmg));
   return each * hits;
 }

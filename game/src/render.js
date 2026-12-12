@@ -1039,6 +1039,7 @@ function drawIntent(ctx, foe, player, x, y, rotDouble = false, sporeBonus = 0) {
   // The foe's own ROT and the player's Spore Prism predict the spore tick it takes at its turn.
   if (foe.status.spore > 0) parts.push(`SPO ${computeDamage(player, foe, foe.status.spore + sporeBonus, { rotDouble })}`);
   if (move.block) parts.push(`SHELL ${move.block}`);
+  if (move.bloom) parts.push(`BLOOM ${move.bloom}`);
   if (move.spore) parts.push(`SPORE ${move.spore}`);
   if (move.rot) parts.push(`ROT ${move.rot}`);
   if (move.wither) parts.push(`WITHER ${move.wither}`);
@@ -1076,7 +1077,9 @@ function drawIntent(ctx, foe, player, x, y, rotDouble = false, sporeBonus = 0) {
       if (foe.status.wither) terms.push('x WITHER');
       // ROT on the player raises what the player takes: 1.5, never 2 (Rot Conduit is yours).
       if (player.status.rot) terms.push('x ROT 1.5');
-      math.push(`${terms.join(' ')} = ${one}${hits > 1 ? ` x ${hits} hits` : ''}`);
+      const total = one * hits;
+      const shell = Math.min(player.block, total);
+      math.push(`${terms.join(' ')} = ${one}${hits > 1 ? ` x ${hits} hits = ${total}` : ''}${shell ? `, ${shell} eaten by SHELL` : ''}${shell < total ? `, ${total - shell} to hp` : ''}`);
     }
     if (foe.status.spore > 0) math.push(`SPO ${foe.status.spore}${sporeBonus ? ` + ${sporeBonus}` : ''}${player.status.bloom ? ` + ${player.status.bloom} BLOOM` : ''}${foe.status.bloom ? ` + ${foe.status.bloom} BLOOM` : ''}${player.status.wither ? ' x WITHER' : ''}${foe.status.rot ? ` x ROT ${rotDouble ? 2 : 1.5}` : ''} = ${computeDamage(player, foe, foe.status.spore + sporeBonus, { rotDouble })}`);
     if (math.length) intentHover.push({ text: math.join('  ·  ') });
