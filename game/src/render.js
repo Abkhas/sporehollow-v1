@@ -1049,7 +1049,7 @@ function drawIntent(ctx, foe, player, x, y, rotDouble = false, sporeBonus = 0) {
   // damage: a move that only grows THORNS or REGROWTH still says so before it lands.
   if (move.thorns) parts.push(`THORNS ${move.thorns}`);
   if (move.regrowth) parts.push(`REGROWTH ${move.regrowth}`);
-  if (move.enrage) parts.push('ENRAGE');
+  if (move.enrage) parts.push('ENRAGE (BLOOM 2)');
   const label = parts.join('  ') || move.name;
   ctx.font = `${10}px ${FONT.ui}`;
   const width = Math.max(56, ctx.measureText(label).width + 34);
@@ -1945,6 +1945,7 @@ function moveText(m) {
   const bits = [];
   if (m.dmg) bits.push(`${m.dmg}${m.hits ? `x${m.hits}` : ''} dmg`);
   if (m.block) bits.push(`SHELL ${m.block}`);
+  if (m.bloom) bits.push(`BLOOM ${m.bloom}`);
   if (m.spore) bits.push(`SPORE ${m.spore}`);
   if (m.rot) bits.push(`ROT ${m.rot}`);
   if (m.wither) bits.push(`WITHER ${m.wither}`);
@@ -1952,7 +1953,7 @@ function moveText(m) {
   if (m.buff) bits.push(`RAGE ${m.buff}`);
   if (m.thorns) bits.push(`THORNS ${m.thorns}`);
   if (m.regrowth) bits.push(`REGROWTH ${m.regrowth}`);
-  if (m.enrage) bits.push('ENRAGE');
+  if (m.enrage) bits.push('ENRAGE (BLOOM 2)');
   return `${m.name}${bits.length ? ` (${bits.join(', ')})` : ''}`;
 }
 
