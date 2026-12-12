@@ -316,7 +316,8 @@ export class Run {
       }
     }
     if (e.dmgAllBloom !== undefined) {
-      for (const f of combat.foes) if (!C.isDead(f)) C.hit(log, player, f, e.dmgAllBloom + player.status.bloom + attackBonus);
+      // BLOOM is added once, by computeDamage inside hit; the card only names its own base.
+      for (const f of combat.foes) if (!C.isDead(f)) C.hit(log, player, f, e.dmgAllBloom + attackBonus, hitOpts);
     }
     if (e.dmgAllThorns !== undefined) {
       for (const f of combat.foes) if (!C.isDead(f)) C.hit(log, player, f, player.status.thorns + e.dmgAllThorns + attackBonus);
@@ -460,12 +461,11 @@ export class Run {
       if (C.isDead(foe)) continue;
       const move = foe.intent;
       if (move) {
-        const sapPenalty = Math.min(foe.status.sap ?? 0, 4);
         if (move.dmg) {
           const hits = move.hits ?? 1;
           for (let i = 0; i < hits; i += 1) {
             if (player.hp <= 0) break;
-            C.hit(combat.log, foe, player, Math.max(0, move.dmg + foe.buff - sapPenalty), { thornsBonus: this.hasRelic('Thorn Crown') ? 2 : 0 });
+            C.hit(combat.log, foe, player, C.moveHit(foe, move.dmg), { thornsBonus: this.hasRelic('Thorn Crown') ? 2 : 0 });
           }
         }
         if (move.block) C.gainBlock(combat.log, foe, move.block);

@@ -34,14 +34,14 @@ export const FONT = {
 
 // Status effects, shown in the HUD, on cards and in the codex.
 export const STATUS = {
-  spore: { name: 'SPORE', color: COLORS.spore, blurb: 'Takes damage at the start of its turn, then 1 less.' },
-  bloom: { name: 'BLOOM', color: COLORS.bloom, blurb: 'Adds that much damage to each attack.' },
-  wither: { name: 'WITHER', color: '#b39ddb', blurb: 'Deals 25% less damage.' },
-  rot: { name: 'ROT', color: COLORS.rot, blurb: 'Takes 50% more damage.' },
-  regrowth: { name: 'REGROWTH', color: COLORS.lime, blurb: 'Heals that much at turn end, then 1 less.' },
-  thorns: { name: 'THORNS', color: COLORS.chitin, blurb: 'Deals that much back when hit.' },
-  sap: { name: 'SAP', color: COLORS.sap, blurb: 'Loses that much energy at turn start.' },
-  haste: { name: 'HASTE', color: '#7fd7ff', blurb: 'Draws that many extra cards, then 1 less.' },
+  spore: { name: 'SPORE', color: COLORS.spore, blurb: 'Takes damage equal to its stacks at its turn start, then loses 1.' },
+  bloom: { name: 'BLOOM', color: COLORS.bloom, blurb: 'Adds its stacks to every attack you make.' },
+  wither: { name: 'WITHER', color: '#b39ddb', blurb: 'Deals 25% less per stack, at most 100% less.' },
+  rot: { name: 'ROT', color: COLORS.rot, blurb: 'Takes 50% more damage, 100% with Rot Conduit.' },
+  regrowth: { name: 'REGROWTH', color: COLORS.lime, blurb: 'Heals its stacks at turn end, then loses 1.' },
+  thorns: { name: 'THORNS', color: COLORS.chitin, blurb: 'Deals its stacks back to whoever hits it.' },
+  sap: { name: 'SAP', color: COLORS.sap, blurb: 'Loses its stacks of energy at turn start, then 1 less.' },
+  haste: { name: 'HASTE', color: '#7fd7ff', blurb: 'Draws that many extra cards, then loses 1.' },
 };
 
 export const RARITY = {

@@ -3,7 +3,7 @@
 // main.js only names what was clicked (a room, a card, an enemy, a choice).
 import { W, H, COLORS, FONT, STATUS, RARITY, TYPE } from './theme.js';
 import { ROOM_STYLE, ROWS, MAP_ROWS } from './map.js';
-import { intentDamage, computeDamage } from './combat.js';
+import { intentDamage, computeDamage, moveHit } from './combat.js';
 import { RELICS } from './relics.js';
 import { CARDS } from './cards.js';
 import { FOES } from './foes.js';
@@ -956,6 +956,7 @@ function drawCard(ctx, card, x, y, w, h, opts = {}) {
 // Status chips. On the combat screen each hovered chip queues its full name and rules line, drawn
 // by the combat footer, so a three-letter chip is never the last word.
 const chipHover = [];
+const intentHover = [];
 
 function drawStatusChips(ctx, c, x, y, max = 6) {
   let i = 0;
@@ -979,14 +980,16 @@ function drawStatusChips(ctx, c, x, y, max = 6) {
   }
 }
 
-function drawIntent(ctx, foe, player, x, y, rotDouble = false) {
+function drawIntent(ctx, foe, player, x, y, rotDouble = false, sporeBonus = 0) {
   const move = foe.intent;
   if (!move) return;
+  const hits = move.hits ?? 1;
   const dmg = intentDamage(foe, player);
   const parts = [];
-  if (dmg > 0) parts.push(`${dmg}`);
-  // The foe's own ROT predicts the spore tick it takes at the start of its turn.
-  if (foe.status.spore > 0) parts.push(`SPO ${computeDamage(player, foe, foe.status.spore, { rotDouble })}`);
+  // A multi-hit move shows its total and its shape: 12 (2x6).
+  if (dmg > 0) parts.push(hits > 1 ? `${dmg} (${hits}x${dmg / hits})` : `${dmg}`);
+  // The foe's own ROT and the player's Spore Prism predict the spore tick it takes at its turn.
+  if (foe.status.spore > 0) parts.push(`SPO ${computeDamage(player, foe, foe.status.spore + sporeBonus, { rotDouble })}`);
   if (move.block) parts.push(`SHELL ${move.block}`);
   if (move.spore) parts.push(`SPORE ${move.spore}`);
   if (move.rot) parts.push(`ROT ${move.rot}`);
@@ -1005,6 +1008,24 @@ function drawIntent(ctx, foe, player, x, y, rotDouble = false) {
   const icon = dmg > 0 ? '⚔' : move.block ? '⛨' : '✦';
   text(ctx, icon, x - width / 2 + 10, y + 14, 11, dmg > 0 ? COLORS.blood : COLORS.chitin, 'left');
   text(ctx, label, x - width / 2 + 20, y + 14, 10, COLORS.ink, 'left', 'bold');
+  // Hovering the pill explains its number with the same terms the fight uses.
+  const px = x - width / 2;
+  if (pointer.x >= px && pointer.x <= px + width && pointer.y >= y && pointer.y <= y + 20) {
+    const math = [];
+    if (dmg > 0) {
+      const hits = move.hits ?? 1;
+      const one = computeDamage(foe, player, moveHit(foe, move.dmg));
+      const terms = [`${move.dmg} base`];
+      if (foe.buff) terms.push(`+ ${foe.buff} RAGE`);
+      if (foe.status.sap) terms.push(`- ${Math.min(foe.status.sap, 4)} SAP`);
+      if (foe.status.bloom) terms.push(`+ ${foe.status.bloom} BLOOM`);
+      if (foe.status.wither) terms.push('x WITHER');
+      if (player.status.rot) terms.push(`x ROT ${rotDouble ? 2 : 1.5}`);
+      math.push(`${terms.join(' ')} = ${one}${hits > 1 ? ` x ${hits} hits` : ''}`);
+    }
+    if (foe.status.spore > 0) math.push(`SPO ${foe.status.spore}${sporeBonus ? ` + ${sporeBonus}` : ''}${player.status.bloom ? ` + ${player.status.bloom} BLOOM` : ''}${player.status.wither ? ' x WITHER' : ''}${foe.status.rot ? ` x ROT ${rotDouble ? 2 : 1.5}` : ''} = ${computeDamage(player, foe, foe.status.spore + sporeBonus, { rotDouble })}`);
+    if (math.length) intentHover.push({ text: math.join('  ·  ') });
+  }
 }
 
 function drawFoe(ctx, foe, x, y, w, h, opts = {}) {
@@ -1041,7 +1062,7 @@ function drawFoe(ctx, foe, x, y, w, h, opts = {}) {
     text(ctx, String(foe.block), barX - 12, barY + 10, 10, '#07120e', 'center', 'bold');
   }
   drawStatusChips(ctx, foe, barX, barY - 20, 4);
-  if (alive) drawIntent(ctx, foe, opts.player, cx, y - 26, opts.rotDouble);
+  if (alive) drawIntent(ctx, foe, opts.player, cx, y - 26, opts.rotDouble, opts.sporeBonus ?? 0);
   ctx.restore();
 }
 
@@ -1403,7 +1424,7 @@ function drawCombat(ctx, run, app, hitboxes, t) {
     const x = startX + i * (foeW + 30);
     const y = n === 1 ? 170 : 190;
     const h = n === 1 ? 260 : 220;
-    drawFoe(ctx, foe, x, y, foeW, h, { selected: app.selectedFoe === i && app.selectedCard >= 0, player, t, rotDouble: run.hasRelic('Rot Conduit') });
+    drawFoe(ctx, foe, x, y, foeW, h, { selected: app.selectedFoe === i && app.selectedCard >= 0, player, t, rotDouble: run.hasRelic('Rot Conduit'), sporeBonus: run.hasRelic('Spore Prism') ? 1 : 0 });
     if (!foe.dead) hitboxes.push({ kind: 'foe', index: i, x, y: y - 30, w: foeW, h: h + 30 });
   });
   // Incoming damage warning, kept clear of the intent pills.
@@ -1468,8 +1489,22 @@ function drawCombat(ctx, run, app, hitboxes, t) {
   hitboxes.push({ kind: 'guide', x: gx, y: gy, w: 150, h: 24 });
   // Turn counter and hint.
   text(ctx, `TURN ${combat.turn}`, 410, 458, 11, COLORS.faint, 'left', 'bold');
+  const intent = intentHover[intentHover.length - 1];
   const chip = chipHover[chipHover.length - 1];
-  if (chip) {
+  if (intent) {
+    // The exact breakdown of the hovered intent: base, RAGE, SAP, BLOOM, WITHER, ROT, result.
+    const hint = intent.text;
+    ctx.font = `10px ${FONT.ui}`;
+    const hintW = ctx.measureText(hint).width + 18;
+    const hx = Math.min(470, 1240 - hintW);
+    roundRect(ctx, hx - 8, 443, hintW, 26, 6);
+    ctx.fillStyle = 'rgba(8,11,7,0.94)';
+    ctx.fill();
+    ctx.strokeStyle = COLORS.blood;
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    text(ctx, hint, hx, 461, 10, COLORS.ink);
+  } else if (chip) {
     const st = STATUS[chip.key];
     const label = `${st.name} ${chip.n}`;
     const hint = `${label}  ·  ${st.blurb}`;
@@ -1768,12 +1803,13 @@ function drawGuideOverlay(ctx) {
   });
   text(ctx, 'READING THE FIGHT', 156, 470, 12, COLORS.lime, 'left', 'bold');
   const tips = [
-    'Intent pills say what each foe does next: ⚔ damage, ⛨ SHELL, ✦ a status.',
+    'Intent pills say what each foe does next: ⚔ damage, ⛨ SHELL, ✦ a status. Hover one for the math.',
     'INCOMING adds every foe\'s next hit together. SHELL takes it first, and is gone next turn.',
     'SPORE bursts into the next foe when one dies: the chain is the plan.',
     'Hover a status chip on any fighter for its name, stacks and rules.',
   ];
   tips.forEach((tip, i) => text(ctx, tip, 156, 492 + i * 18, 10.5, COLORS.dim));
+  text(ctx, 'EXACT MATH: damage = (base + RAGE - SAP) + BLOOM, x WITHER, x ROT, rounded once at the end.', 156, H - 156, 10.5, COLORS.dim);
   text(ctx, 'SPORE ticks when the foe acts and carries your BLOOM; ROT makes every tick and hit bigger.', 156, H - 138, 10.5, COLORS.faint);
   text(ctx, 'Click anywhere or press F to close.', W / 2, H - 110, 12, COLORS.dim, 'center');
 }
@@ -1902,6 +1938,7 @@ export class Renderer {
     ctx.fillRect(-20, -20, W + 40, H + 40);
     this.hitboxes = [];
     chipHover.length = 0;
+    intentHover.length = 0;
     relicHover.length = 0;
     if (app.mode === 'codex') {
       drawCodex(ctx, app.codex, this.hitboxes);

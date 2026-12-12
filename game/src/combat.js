@@ -40,20 +40,33 @@ export function isDead(c) {
   return c.dead || c.hp <= 0;
 }
 
-/** Damage a foe or the player takes, after SHELL, ROT and WITHER. */
+/**
+ * Damage a foe or the player takes, after BLOOM, WITHER and ROT. The whole product is
+ * computed exactly and rounded once at the end, so no order of statuses changes the result.
+ */
 export function computeDamage(source, target, base, opts = {}) {
   let dmg = base;
   if (source && source.status.bloom) dmg += source.status.bloom;
-  if (source && source.status.wither) dmg = Math.round(dmg * Math.max(0.25, 1 - 0.25 * Math.min(4, source.status.wither)));
-  if (target && target.status.rot) dmg = Math.round(dmg * (opts.rotDouble ? 2 : 1.5));
+  if (source && source.status.wither) dmg *= Math.max(0.25, 1 - 0.25 * Math.min(4, source.status.wither));
+  if (target && target.status.rot) dmg *= opts.rotDouble ? 2 : 1.5;
   return Math.max(0, Math.round(dmg));
 }
 
-/** The damage a move would deal to the player, for intents and the Mirror Gill card. */
+/** One hit of a foe move before statuses: base + RAGE, reduced by SAP (at most 4). */
+export function moveHit(foe, base) {
+  const sap = Math.min(foe.status.sap ?? 0, 4);
+  return Math.max(0, base + foe.buff - sap);
+}
+
+/**
+ * The damage a move would deal to the player, for intents and blockIntent cards. It runs the
+ * same per-hit formula as the foe's turn (moveHit, then computeDamage with the player's ROT),
+ * so the pill never promises a number the fight then breaks.
+ */
 export function intentDamage(foe, player) {
   if (!foe.intent || !foe.intent.dmg) return 0;
   const hits = foe.intent.hits ?? 1;
-  const each = computeDamage(foe, player, foe.intent.dmg + foe.buff);
+  const each = computeDamage(foe, player, moveHit(foe, foe.intent.dmg));
   return each * hits;
 }
 
@@ -133,12 +146,23 @@ export function rollIntent(foe, rng) {
   foe.intent = move;
 }
 
-/** The player's attack total for one card play, before SHELL. */
-export function cardDamage(player, card) {
+/**
+ * The attack total of one card against one foe, before SHELL, mirroring run.playCard: the
+ * card's own formula, plus Sour Cap, then BLOOM/WITHER/ROT through computeDamage. Used to
+ * preview cards; a null result means the card has no attack to preview.
+ */
+export function cardDamage(player, card, foe = null, opts = {}) {
   const e = card.effect;
-  if (e.dmgFromBlock) return Math.round(player.block * e.dmgFromBlock) + (player.status.bloom ?? 0);
-  if (e.dmgAllBloom) return e.dmgAllBloom + (player.status.bloom ?? 0);
-  return 0;
+  let base = null;
+  if (e.dmg !== undefined) base = e.dmg;
+  if (e.dmgFromBlock !== undefined) base = Math.round(player.block * e.dmgFromBlock);
+  if (e.dmgAll !== undefined) base = e.dmgAll;
+  if (e.dmgAllBloom !== undefined) base = e.dmgAllBloom + (player.status.bloom ?? 0);
+  if (e.dmgAllThorns !== undefined) base = (player.status.thorns ?? 0) + e.dmgAllThorns;
+  if (e.dmgAllSpore !== undefined) base = ((foe && foe.status.spore) ?? 0) * e.dmgAllSpore;
+  if (e.dmgPerPlay !== undefined) base = e.dmgPerPlay * (opts.cardsPlayed ?? 0);
+  if (base === null) return null;
+  return computeDamage(player, foe, base + (opts.attackBonus ?? 0), { rotDouble: opts.rotDouble });
 }
 
 export const FLOAT_COLORS = {
