@@ -953,6 +953,10 @@ function drawCard(ctx, card, x, y, w, h, opts = {}) {
   ctx.restore();
 }
 
+// Status chips. On the combat screen each hovered chip queues its full name and rules line, drawn
+// by the combat footer, so a three-letter chip is never the last word.
+const chipHover = [];
+
 function drawStatusChips(ctx, c, x, y, max = 6) {
   let i = 0;
   let xx = x;
@@ -968,6 +972,7 @@ function drawStatusChips(ctx, c, x, y, max = 6) {
     ctx.stroke();
     text(ctx, STATUS[key].name.slice(0, 3), xx + 4, y + 11, 8, color, 'left', 'bold');
     text(ctx, String(n), xx + 30, y + 11, 8, COLORS.ink, 'right', 'bold');
+    if (pointer.x >= xx && pointer.x <= xx + 34 && pointer.y >= y && pointer.y <= y + 15) chipHover.push({ key, n });
     xx += 37;
     i += 1;
     if (i >= max) break;
@@ -1362,6 +1367,9 @@ function drawCombat(ctx, run, app, hitboxes, t) {
       ctx.fill();
     }
     text(ctx, `PHASE ${frac > 0.66 ? 1 : frac > 0.33 ? 2 : 3}`, 962, 94, 9, COLORS.dim, 'right', 'bold');
+    if (combat.banner && combat.banner.ttl > 0) {
+      text(ctx, combat.banner.text, 318, 124, 12, COLORS.gold, 'left', 'bold', FONT.display);
+    }
   }
   // Player on the left.
   drawPlayer(ctx, player, 40, 250, 170, 200, combat.energy, combat.maxEnergy);
@@ -1425,13 +1433,34 @@ function drawCombat(ctx, run, app, hitboxes, t) {
   ctx.stroke();
   text(ctx, 'END TURN', bx + 75, by + 27, 13, hoveredEnd ? '#0a1206' : COLORS.ink, 'center', 'bold');
   hitboxes.push({ kind: 'endturn', x: bx, y: by, w: 150, h: 42 });
+  // Field guide toggle, under the hand's right edge.
+  const gx = bx;
+  const gy = by - 30;
+  const hoveredGuide = pointer.x >= gx && pointer.x <= gx + 150 && pointer.y >= gy && pointer.y <= gy + 24;
+  roundRect(ctx, gx, gy, 150, 24, 8);
+  ctx.fillStyle = hoveredGuide ? COLORS.panel3 : 'rgba(10,14,9,0.85)';
+  ctx.fill();
+  ctx.strokeStyle = COLORS.line2;
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  text(ctx, 'FIELD GUIDE (F)', gx + 75, gy + 16, 9, hoveredGuide ? COLORS.lime : COLORS.dim, 'center', 'bold');
+  hitboxes.push({ kind: 'guide', x: gx, y: gy, w: 150, h: 24 });
   // Turn counter and hint.
   text(ctx, `TURN ${combat.turn}`, 410, 458, 11, COLORS.faint, 'left', 'bold');
-  if (app.selectedCard >= 0) text(ctx, 'Pick a foe, or click the card again.', 470, 458, 10, COLORS.lime);
+  const chip = chipHover[chipHover.length - 1];
+  if (chip) {
+    const st = STATUS[chip.key];
+    text(ctx, `${st.name} ${chip.n}`, 470, 452, 11, st.color, 'left', 'bold');
+    text(ctx, st.blurb, 470, 464, 10, COLORS.dim);
+  } else if (app.selectedCard >= 0) text(ctx, 'Pick a foe, or click the card again.', 470, 458, 10, COLORS.lime);
+  else text(ctx, 'Hover a chip for what it does. F: field guide.', 470, 458, 10, COLORS.faint);
   if (app.overlay === 'deck') drawDeckOverlay(ctx, run);
+  if (app.overlay === 'guide') drawGuideOverlay(ctx);
+  // An open overlay takes the next click, so it closes instead of playing a card under it.
+  if (app.overlay) hitboxes.push({ kind: 'overlay', x: 0, y: 0, w: W, h: H });
   if (app.proof) drawProof(ctx, 74);
-  // Floating damage numbers.
-  for (const f of combat.floats) {
+  // Floating damage numbers (hidden while an overlay is open).
+  for (const f of app.overlay ? [] : combat.floats) {
     const target = f.target === player.id ? { x: 125, y: 330 } : (() => {
       const i = foes.findIndex((foe) => foe.id === f.target);
       if (i < 0) return { x: -100, y: -100 };
@@ -1498,23 +1527,24 @@ function drawEvent(ctx, run, hitboxes) {
 function drawRest(ctx, run, hitboxes) {
   panel(ctx, 300, 160, 680, 380, COLORS.peat, COLORS.line);
   text(ctx, 'A QUIET HOLLOW', 640, 230, 26, COLORS.chitin, 'center', 'bold', FONT.display);
-  text(ctx, 'A warm shelf, a little light, and time.', 640, 258, 12, COLORS.dim, 'center');
+  text(ctx, 'A warm shelf, a little light, and time. One thing, then on.', 640, 258, 12, COLORS.dim, 'center');
   const options = [
-    { kind: 'restCompost', label: 'COMPOST', sub: `Heal ${Math.round(run.maxHp * 0.3)} (30% of max HP)`, color: COLORS.rot, x: 360 },
-    { kind: 'restGraft', label: 'GRAFT', sub: 'Upgrade one card', color: COLORS.spore, x: 740 },
+    { kind: 'restCompost', label: 'COMPOST', sub: `Heal ${Math.round(run.maxHp * 0.3)}`, color: COLORS.rot, x: 420 },
+    { kind: 'restGraft', label: 'GRAFT', sub: 'Upgrade one card', color: COLORS.spore, x: 640 },
+    { kind: 'restPrune', label: 'PRUNE', sub: 'Remove one card', color: COLORS.chitin, x: 860 },
   ];
   for (const opt of options) {
     const y = 330;
-    const hovered = pointer.x >= opt.x - 140 && pointer.x <= opt.x + 140 && pointer.y >= y && pointer.y <= y + 120;
-    roundRect(ctx, opt.x - 140, y, 280, 120, 12);
+    const hovered = pointer.x >= opt.x - 105 && pointer.x <= opt.x + 105 && pointer.y >= y && pointer.y <= y + 120;
+    roundRect(ctx, opt.x - 105, y, 210, 120, 12);
     ctx.fillStyle = hovered ? COLORS.panel3 : COLORS.panel;
     ctx.fill();
     ctx.strokeStyle = opt.color;
     ctx.lineWidth = hovered ? 3 : 2;
     ctx.stroke();
-    text(ctx, opt.label, opt.x, y + 52, 22, opt.color, 'center', 'bold', FONT.display);
+    text(ctx, opt.label, opt.x, y + 52, 20, opt.color, 'center', 'bold', FONT.display);
     text(ctx, opt.sub, opt.x, y + 82, 12, COLORS.ink, 'center');
-    hitboxes.push({ kind: opt.kind, x: opt.x - 140, y, w: 280, h: 120 });
+    hitboxes.push({ kind: opt.kind, x: opt.x - 105, y, w: 210, h: 120 });
   }
 }
 
@@ -1553,7 +1583,9 @@ function drawTreasure(ctx, run, hitboxes) {
 
 function drawSelect(ctx, run, hitboxes) {
   panel(ctx, 100, 90, W - 200, H - 160, COLORS.peat, COLORS.line);
-  text(ctx, run.select.mode === 'upgrade' ? 'GRAFT: CHOOSE A CARD TO UPGRADE' : 'COMPOST: CHOOSE A CARD TO GIVE UP', 640, 140, 22, run.select.mode === 'upgrade' ? COLORS.spore : COLORS.rot, 'center', 'bold', FONT.display);
+  const selectTitle = run.select.mode === 'upgrade' ? 'GRAFT: CHOOSE A CARD TO UPGRADE' : run.select.mode === 'prune' ? 'PRUNE: CHOOSE A CARD TO LET GO' : 'COMPOST: CHOOSE A CARD TO GIVE UP';
+  const selectColor = run.select.mode === 'upgrade' ? COLORS.spore : run.select.mode === 'prune' ? COLORS.chitin : COLORS.rot;
+  text(ctx, selectTitle, 640, 140, 22, selectColor, 'center', 'bold', FONT.display);
   const cols = 8;
   run.deck.forEach((card, i) => {
     const col = i % cols;
@@ -1683,6 +1715,37 @@ function drawDeckOverlay(ctx, run) {
   text(ctx, 'Click anywhere or press D to close.', W / 2, H - 110, 12, COLORS.dim, 'center');
 }
 
+function drawGuideOverlay(ctx) {
+  ctx.fillStyle = 'rgba(5,8,5,0.86)';
+  ctx.fillRect(0, 66, W, H - 66);
+  panel(ctx, 120, 96, W - 240, H - 180, COLORS.peat, COLORS.line);
+  text(ctx, 'FIELD GUIDE', 150, 132, 18, COLORS.lime, 'left', 'bold', FONT.display);
+  text(ctx, 'A fight is a loop: you draw 5, spend energy, end the turn. SHELL soaks damage and is gone next turn.', 150, 152, 11, COLORS.dim);
+  const entries = Object.entries(STATUS);
+  entries.forEach(([key, st], i) => {
+    const col = i % 2;
+    const row = Math.floor(i / 2);
+    const x = 156 + col * 494;
+    const y = 184 + row * 66;
+    ctx.beginPath();
+    ctx.arc(x + 8, y - 4, 6, 0, Math.PI * 2);
+    ctx.fillStyle = st.color;
+    ctx.fill();
+    text(ctx, st.name, x + 22, y, 12, st.color, 'left', 'bold');
+    wrap(ctx, st.blurb, x + 22, y + 16, 448, 10.5, COLORS.dim, 13, FONT.ui, 2);
+  });
+  text(ctx, 'READING THE FIGHT', 156, 470, 12, COLORS.lime, 'left', 'bold');
+  const tips = [
+    'Intent pills say what each foe does next: ⚔ damage, ⛨ SHELL, ✦ a status.',
+    'INCOMING adds every foe\'s next hit together. SHELL takes it first, and is gone next turn.',
+    'SPORE bursts into the next foe when one dies: the chain is the plan.',
+    'Hover a status chip on any fighter for its name, stacks and rules.',
+  ];
+  tips.forEach((tip, i) => text(ctx, tip, 156, 492 + i * 18, 10.5, COLORS.dim));
+  text(ctx, 'SPORE ticks when the foe acts and carries your BLOOM; ROT makes every tick and hit bigger.', 156, H - 138, 10.5, COLORS.faint);
+  text(ctx, 'Click anywhere or press F to close.', W / 2, H - 110, 12, COLORS.dim, 'center');
+}
+
 // The proof strip: live counts read from the same data the game plays with.
 function drawProof(ctx, y = H - 36) {
   // The codex counts what a player can collect: the 2 fork tokens are not part of it.
@@ -1806,6 +1869,7 @@ export class Renderer {
     ctx.fillStyle = COLORS.void;
     ctx.fillRect(-20, -20, W + 40, H + 40);
     this.hitboxes = [];
+    chipHover.length = 0;
     if (app.mode === 'codex') {
       drawCodex(ctx, app.codex, this.hitboxes);
     } else if (!app.run) {
@@ -1825,6 +1889,7 @@ export class Renderer {
         for (const f of run.combat.floats) f.ttl -= dt;
         run.combat.floats = run.combat.floats.filter((f) => f.ttl > 0);
         run.combat.shake = Math.max(0, (run.combat.shake ?? 0) - dt * 40);
+        if (run.combat.banner) run.combat.banner.ttl -= dt;
       }
     }
     ctx.restore();

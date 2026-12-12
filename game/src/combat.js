@@ -97,10 +97,13 @@ export function damageAll(log, source, targets, base, opts = {}) {
   for (const t of targets) if (!isDead(t)) hit(log, source, t, base, opts);
 }
 
-/** SPORE ticks at the start of a foe's turn: damage, then decrement. */
-export function tickSpore(log, foe, bonus = 0) {
+/**
+ * SPORE ticks at the start of a foe's turn: damage, then decrement. The spores are the
+ * player's, so the tick carries their BLOOM and the foe's ROT (and ROT Conduit doubles).
+ */
+export function tickSpore(log, foe, bonus = 0, source = null, opts = {}) {
   if (foe.status.spore > 0) {
-    const dmg = foe.status.spore + bonus;
+    const dmg = computeDamage(source, foe, foe.status.spore + bonus, opts);
     foe.hp -= dmg;
     log.push({ kind: 'hit', source: null, target: foe, amount: dmg, spore: true });
     if (foe.hp <= 0) {

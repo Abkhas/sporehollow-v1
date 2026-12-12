@@ -36,6 +36,13 @@ function scaleMove(move, row) {
   return m;
 }
 
+// ROTMOTHER's three phases: at each hp threshold she keeps one extra move and grows angrier.
+// The pips in her title band read the same 2/3 and 1/3 split, so the fight explains itself.
+function bossMoves(spec) {
+  if (!spec.final) return spec.moves;
+  return [...spec.moves, { name: 'Hollow Wrath', dmg: 11, rot: 1, enrage: true }];
+}
+
 function scaleHp(range, row, tier) {
   const base = range[0] + (range[1] - range[0]) * 0.5;
   const rowFactor = tier === 'boss' ? 1 + row * 0.04 : tier === 'elite' ? 1 + row * 0.08 : 1 + row * 0.1;
@@ -117,9 +124,10 @@ export class Run {
     const specs = this.pickFoes(room);
     const foes = specs.map((spec) => {
       const hp = spec.final ? spec.hp[0] : scaleHp(spec.hp, row, spec.tier);
-      const foe = C.makeCombatant({ name: spec.name, hp, maxHp: hp, art: spec.art, moves: spec.moves.map((m) => scaleMove(m, row)), tier: spec.tier });
+      const foe = C.makeCombatant({ name: spec.name, hp, maxHp: hp, art: spec.art, moves: bossMoves(spec).map((m) => scaleMove(m, row)), tier: spec.tier });
       foe.final = !!spec.final;
       foe.gateway = !!spec.gateway;
+      foe.phase = 1;
       return foe;
     });
     const player = C.makeCombatant({ name: 'The Hollow One', hp: this.hp, maxHp: this.maxHp, isPlayer: true });
@@ -387,8 +395,25 @@ export class Run {
     this.checkFightEnd();
   }
 
+  /** Spore left on a dead foe bursts into the nearest living one: the chain keeps going. */
+  spreadSpore(log) {
+    const combat = this.combat;
+    if (!combat) return;
+    for (const foe of combat.foes) {
+      if (!foe.dead || foe.spread || foe.status.spore <= 0) continue;
+      foe.spread = true;
+      const heir = combat.foes.find((f) => !C.isDead(f));
+      if (!heir) continue;
+      const carried = Math.ceil(foe.status.spore / 2);
+      C.addStatus(heir, 'spore', carried);
+      foe.status.spore = 0;
+      log.push({ kind: 'buff', target: heir, amount: carried });
+    }
+  }
+
   resolveFloats() {
     const combat = this.combat;
+    this.spreadSpore(combat.log);
     const log = combat.log;
     combat.floats = log.map((entry) => {
       const t = entry.target;
@@ -431,7 +456,7 @@ export class Run {
     for (const foe of combat.foes) {
       if (C.isDead(foe)) continue;
       foe.block = 0;
-      C.tickSpore(combat.log, foe, this.hasRelic('Spore Prism') ? 1 : 0);
+      C.tickSpore(combat.log, foe, this.hasRelic('Spore Prism') ? 1 : 0, player, { rotDouble: this.hasRelic('Rot Conduit') });
       if (C.isDead(foe)) continue;
       const move = foe.intent;
       if (move) {
@@ -452,11 +477,14 @@ export class Run {
         if (move.heal) C.heal(combat.log, foe, move.heal);
         if (move.buff) foe.buff += move.buff;
         if (move.bloom) C.addStatus(foe, 'bloom', move.bloom);
+        if (move.enrage) C.addStatus(foe, 'bloom', 2);
       }
+      if (foe.final) this.bossPhase(foe);
       if (foe.status.sap > 0) foe.status.sap -= 1;
       C.tickRegrowth(combat.log, foe);
       C.rollIntent(foe, this.rng);
     }
+    this.spreadSpore(combat.log);
     if (player.hp <= 0) {
       player.dead = true;
       combat.over = true;
@@ -465,6 +493,26 @@ export class Run {
       this.screen = 'gameover';
       this.finished = 'dead';
     }
+  }
+
+  bossPhase(foe) {
+    const combat = this.combat;
+    const log = combat.log;
+    const player = combat.player;
+    const frac = foe.hp / foe.maxHp;
+    const phase = frac > 0.66 ? 1 : frac > 0.33 ? 2 : 3;
+    if (phase <= foe.phase) return;
+    foe.phase = phase;
+    if (phase === 2) {
+      foe.buff += 1;
+      C.gainBlock(log, foe, 10);
+      combat.banner = { text: 'SHE HARDENS', ttl: 2.5 };
+    } else {
+      foe.buff += 2;
+      C.addStatus(player, 'spore', 2);
+      combat.banner = { text: 'THE HOLLOW BREAKS OPEN', ttl: 2.5 };
+    }
+    combat.shake = 10;
   }
 
   checkFightEnd() {
@@ -586,6 +634,15 @@ export class Run {
     this.openSelect('upgrade', (card) => {
       const idx = this.deck.findIndex((c) => c.uid === card.uid);
       if (idx >= 0) this.deck[idx] = makeCard(card.def.name, true);
+      this.toMap();
+    });
+  }
+
+  restPrune() {
+    if (this.deck.length <= 5) return;
+    this.openSelect('prune', (card) => {
+      const idx = this.deck.findIndex((c) => c.uid === card.uid);
+      if (idx >= 0) this.deck.splice(idx, 1);
       this.toMap();
     });
   }

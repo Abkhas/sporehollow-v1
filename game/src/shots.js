@@ -76,6 +76,14 @@ export function stageShot(name, seed) {
     return baseApp(run);
   }
 
+  if (name === 'rest') {
+    const run = new Run(seed + 11);
+    giveRelics(run, ['Spore Sack', 'Bent Fork']);
+    run.hp = 46;
+    run.screen = 'rest';
+    return baseApp(run);
+  }
+
   if (name === 'fork') {
     const run = new Run(seed + 5);
     giveRelics(run, ['Spore Sack', 'Sour Cap', 'Bloom Jar', 'Wet Bark']);
@@ -111,5 +119,6 @@ export function stageShot(name, seed) {
   floatOn(run, null, 4, 'spore');
   const app = baseApp(run);
   app.proof = true;
+  if (name === 'guide') app.overlay = 'guide';
   return app;
 }
