@@ -1051,8 +1051,9 @@ function drawIntent(ctx, foe, player, x, y, rotDouble = false, sporeBonus = 0) {
   if (move.regrowth) parts.push(`REGROWTH ${move.regrowth}`);
   if (move.enrage) parts.push('ENRAGE (BLOOM 2)');
   const label = parts.join('  ') || move.name;
-  ctx.font = `${10}px ${FONT.ui}`;
-  const width = Math.max(56, ctx.measureText(label).width + 34);
+  // The label is drawn bold 10px: measure the same font, and leave the icon room on the left.
+  ctx.font = `bold 10px ${FONT.ui}`;
+  const width = Math.max(56, ctx.measureText(label).width + 40);
   roundRect(ctx, x - width / 2, y, width, 20, 9);
   ctx.fillStyle = dmg > 0 ? 'rgba(70,15,15,0.92)' : 'rgba(15,25,14,0.92)';
   ctx.fill();
@@ -1497,7 +1498,8 @@ function drawCombat(ctx, run, app, hitboxes, t) {
   const incoming = run.incomingDamage();
   const incLabel = incoming > 0 ? `INCOMING ${incoming}` : 'NO INCOMING HIT';
   const incColor = incoming > 0 ? COLORS.blood : COLORS.chitin;
-  ctx.font = `12px ${FONT.ui}`;
+  // Measure with the font the label is drawn in (12px bold), or the text outgrows its pill.
+  ctx.font = `bold 12px ${FONT.ui}`;
   const incW = Math.max(130, ctx.measureText(incLabel).width + 34);
   roundRect(ctx, 740 - incW / 2, 106, incW, 20, 9);
   ctx.fillStyle = 'rgba(8,11,7,0.85)';
