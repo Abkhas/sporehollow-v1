@@ -34,7 +34,7 @@ export const FONT = {
 
 // Status effects, shown in the HUD, on cards and in the codex.
 export const STATUS = {
-  spore: { name: 'SPORE', color: COLORS.spore, blurb: 'At its turn start, takes damage equal to its stacks (plus BLOOM, then ROT), then loses 1.' },
+  spore: { name: 'SPORE', color: COLORS.spore, blurb: 'At its turn start, takes damage equal to its stacks (plus your BLOOM, then its ROT), then loses 1. When a foe dies with SPORE left, half of it moves to the next foe.' },
   bloom: { name: 'BLOOM', color: COLORS.bloom, blurb: 'Adds its stacks to every attack and every SPORE tick.' },
   wither: { name: 'WITHER', color: '#b39ddb', blurb: 'Deals 25% less per stack, at most 4 stacks counted (75% less).' },
   rot: { name: 'ROT', color: COLORS.rot, blurb: 'Takes 50% more damage, 100% with Rot Conduit.' },

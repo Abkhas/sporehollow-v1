@@ -1081,7 +1081,9 @@ function drawIntent(ctx, foe, player, x, y, rotDouble = false, sporeBonus = 0) {
       const shell = Math.min(player.block, total);
       math.push(`${terms.join(' ')} = ${one}${hits > 1 ? ` x ${hits} hits = ${total}` : ''}${shell ? `, ${shell} eaten by SHELL` : ''}${shell < total ? `, ${total - shell} to hp` : ''}`);
     }
-    if (foe.status.spore > 0) math.push(`SPO ${foe.status.spore}${sporeBonus ? ` + ${sporeBonus}` : ''}${player.status.bloom ? ` + ${player.status.bloom} BLOOM` : ''}${foe.status.bloom ? ` + ${foe.status.bloom} BLOOM` : ''}${player.status.wither ? ' x WITHER' : ''}${foe.status.rot ? ` x ROT ${rotDouble ? 2 : 1.5}` : ''} = ${computeDamage(player, foe, foe.status.spore + sporeBonus, { rotDouble })}`);
+    // The spores are the player's, so the tick carries the player's BLOOM and the foe's ROT:
+    // the foe's own BLOOM never raises the damage it takes from SPORE.
+    if (foe.status.spore > 0) math.push(`SPO ${foe.status.spore}${sporeBonus ? ` + ${sporeBonus}` : ''}${player.status.bloom ? ` + ${player.status.bloom} BLOOM` : ''}${player.status.wither ? ' x WITHER' : ''}${foe.status.rot ? ` x ROT ${rotDouble ? 2 : 1.5}` : ''} = ${computeDamage(player, foe, foe.status.spore + sporeBonus, { rotDouble })}`);
     if (math.length) intentHover.push({ text: math.join('  ·  ') });
   }
 }
