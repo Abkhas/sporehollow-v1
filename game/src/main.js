@@ -55,7 +55,11 @@ function handlePointer(click) {
   const hit = renderer.hitTest(app, input);
   if (!hit) return;
   if (app.mode === 'codex') {
-    if (hit.kind === 'codexTab') app.codex.codexTab = hit.index;
+    if (hit.kind === 'codexTab') {
+      app.codex.codexTab = hit.index;
+      app.codex.codexPage = 0;
+    }
+    if (hit.kind === 'codexPage') app.codex.codexPage = Math.max(0, (app.codex.codexPage ?? 0) + hit.delta);
     return;
   }
   const run = app.run;
@@ -169,8 +173,14 @@ window.addEventListener('keydown', (event) => {
     if (event.key === 'Tab') {
       event.preventDefault();
       app.codex.codexTab = (app.codex.codexTab + 1) % 4;
+      app.codex.codexPage = 0;
     }
-    if (event.key >= '1' && event.key <= '4') app.codex.codexTab = Number(event.key) - 1;
+    if (event.key >= '1' && event.key <= '4') {
+      app.codex.codexTab = Number(event.key) - 1;
+      app.codex.codexPage = 0;
+    }
+    if (event.key === 'ArrowRight') app.codex.codexPage = (app.codex.codexPage ?? 0) + 1;
+    if (event.key === 'ArrowLeft') app.codex.codexPage = Math.max(0, (app.codex.codexPage ?? 0) - 1);
     return;
   }
   if (event.key === 'Enter' && !run) {

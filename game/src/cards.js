@@ -16,13 +16,13 @@ function card(name, type, rarity, cost, text, effect, target = NONE, up = null, 
 export const CARDS = [
   // ---- STARTING DECK ----
   card('Mycelial Jab', 'A', 'C', 1, 'Deal 7 damage.', { dmg: 7 }, A, { cost: 1, effect: { dmg: 10 }, text: 'Deal 10 damage.' }),
-  card('Mycelial Jab', 'A', 'C', 1, 'Deal 7 damage.', { dmg: 7 }, A, { cost: 1, effect: { dmg: 10 }, text: 'Deal 10 damage.' }),
-  card('Mycelial Jab', 'A', 'C', 1, 'Deal 7 damage.', { dmg: 7 }, A, { cost: 1, effect: { dmg: 10 }, text: 'Deal 10 damage.' }),
-  card('Mycelial Jab', 'A', 'C', 1, 'Deal 7 damage.', { dmg: 7 }, A, { cost: 1, effect: { dmg: 10 }, text: 'Deal 10 damage.' }),
+  card('Amanita Dart', 'A', 'C', 1, 'Deal 4 damage. Apply 1 ROT.', { dmg: 4, rot: 1 }, A, { cost: 1, effect: { dmg: 6, rot: 2 }, text: 'Deal 6 damage. Apply 2 ROT.' }),
+  card('Ghost Cap', 'A', 'C', 1, 'Deal 5 damage. Gain 2 SHELL.', { dmg: 5, block: 2 }, A, { cost: 1, effect: { dmg: 7, block: 3 }, text: 'Deal 7 damage. Gain 3 SHELL.' }),
+  card('Ink Spore', 'R', 'C', 1, 'Apply 3 SPORE. Draw 1.', { spore: 3, draw: 1 }, A, { cost: 1, effect: { spore: 4, draw: 1 }, text: 'Apply 4 SPORE. Draw 1.' }),
   card('Chitin Ward', 'S', 'C', 1, 'Gain 5 SHELL.', { block: 5 }, SELF, { cost: 1, effect: { block: 8 }, text: 'Gain 8 SHELL.' }),
-  card('Chitin Ward', 'S', 'C', 1, 'Gain 5 SHELL.', { block: 5 }, SELF, { cost: 1, effect: { block: 8 }, text: 'Gain 8 SHELL.' }),
-  card('Chitin Ward', 'S', 'C', 1, 'Gain 5 SHELL.', { block: 5 }, SELF, { cost: 1, effect: { block: 8 }, text: 'Gain 8 SHELL.' }),
-  card('Chitin Ward', 'S', 'C', 1, 'Gain 5 SHELL.', { block: 5 }, SELF, { cost: 1, effect: { block: 8 }, text: 'Gain 8 SHELL.' }),
+  card('Bell Jar', 'S', 'C', 1, 'Gain 4 SHELL. Draw 1.', { block: 4, draw: 1 }, SELF, { cost: 1, effect: { block: 6, draw: 1 }, text: 'Gain 6 SHELL. Draw 1.' }),
+  card('Frayed Veil', 'S', 'C', 1, 'Gain 3 SHELL. Gain 2 THORNS.', { block: 3, thorns: 2 }, SELF, { cost: 1, effect: { block: 5, thorns: 3 }, text: 'Gain 5 SHELL. Gain 3 THORNS.' }),
+  card('Corpse Bloom', 'R', 'C', 1, 'Heal 3. Gain 1 REGROWTH.', { heal: 3, regrowth: 1 }, NONE, { cost: 1, effect: { heal: 5, regrowth: 2 }, text: 'Heal 5. Gain 2 REGROWTH.' }),
   card('Grub Feast', 'R', 'C', 0, 'Gain 2 SAP. Draw 1.', { gainEnergy: 2, draw: 1 }, NONE, { cost: 0, effect: { gainEnergy: 1, draw: 2 }, text: 'Gain 1 SAP. Draw 2.' }),
 
   // ---- COMMON ATTACKS ----

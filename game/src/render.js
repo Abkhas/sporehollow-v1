@@ -2010,13 +2010,18 @@ function drawCodex(ctx, run, hitboxes) {
   const start = [0, codexCards.length, codexCards.length + RELICS.length, codexCards.length + RELICS.length + FOES.length][tab];
   const count = [codexCards.length, RELICS.length, FOES.length, EVENTS.length][tab];
   const cols = 4;
-  for (let i = 0; i < count; i += 1) {
+  // Five rows fit above the footer; the rest are pages, so all 128 cards stay reachable.
+  const perPage = cols * 5;
+  const pages = Math.max(1, Math.ceil(count / perPage));
+  const page = Math.min(Math.max(0, run.codexPage ?? 0), pages - 1);
+  for (let j = 0; j < perPage; j += 1) {
+    const i = page * perPage + j;
+    if (i >= count) break;
     const entry = entries[start + i];
-    const col = i % cols;
-    const row = Math.floor(i / cols);
+    const col = j % cols;
+    const row = Math.floor(j / cols);
     const x = 80 + col * 290;
     const y = 144 + row * 92;
-    if (y > H - 130) break;
     roundRect(ctx, x, y, 276, 82, 8);
     ctx.fillStyle = COLORS.panel;
     ctx.fill();
@@ -2026,9 +2031,22 @@ function drawCodex(ctx, run, hitboxes) {
     text(ctx, entry.sub, x + 264, y + 22, 8, COLORS.faint, 'right', 'bold');
     wrap(ctx, entry.text, x + 12, y + 40, 252, 9.5, COLORS.dim, 12);
   }
-  const more = count - cols * Math.floor((H - 144 - 130) / 92);
-  if (more > 0) text(ctx, `+ ${more} more`, W - 80, H - 64, 10, COLORS.faint, 'right');
-  text(ctx, 'TAB switches pages · click a tab · ESC returns', 80, H - 64, 10, COLORS.faint, 'left');
+  if (pages > 1) {
+    const py = H - 78;
+    const arrow = (x, glyph, delta, enabled) => {
+      roundRect(ctx, x, py, 26, 20, 5);
+      ctx.fillStyle = COLORS.panel;
+      ctx.fill();
+      ctx.strokeStyle = enabled ? COLORS.line2 : COLORS.line;
+      ctx.stroke();
+      text(ctx, glyph, x + 13, py + 14, 14, enabled ? COLORS.dim : COLORS.faint, 'center', 'bold');
+      if (enabled) hitboxes.push({ kind: 'codexPage', delta, x, y: py, w: 26, h: 20 });
+    };
+    arrow(W - 200, '‹', -1, page > 0);
+    text(ctx, `${page + 1} / ${pages}`, W - 152, H - 64, 10, COLORS.faint, 'center', 'bold');
+    arrow(W - 104, '›', 1, page < pages - 1);
+  }
+  text(ctx, 'TAB switches pages · ←/→ turns the page · ESC returns', 80, H - 64, 10, COLORS.faint, 'left');
 }
 
 export class Renderer {
