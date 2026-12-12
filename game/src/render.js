@@ -1659,7 +1659,7 @@ function drawReward(ctx, run, hitboxes) {
     const hovered = pointer.x >= x && pointer.x <= x + CARD_W && pointer.y >= y && pointer.y <= y + CARD_H;
     drawCard(ctx, { def: card }, x, y, CARD_W, CARD_H, { lift: hovered ? 10 : 0, selected: hovered });
     hitboxes.push({ kind: 'rewardCard', index: i, x, y: y - 10, w: CARD_W, h: CARD_H + 10 });
-    const label = i < 3 ? 'GRAFT' : 'GRAFT (extra)';
+    const label = i < 3 ? 'GRAFT' : 'GRAFT (2nd copy)';
     text(ctx, label, x + CARD_W / 2, y + CARD_H + 16, 11, COLORS.spore, 'center', 'bold');
   });
   // COMPOST options: heal, or let a card go.
