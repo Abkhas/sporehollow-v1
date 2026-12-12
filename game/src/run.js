@@ -1,0 +1,743 @@
+// One run of SPOREHOLLOW: the map, the deck, the relics, hp and every screen between fights.
+// The game state machine lives here (title -> map -> fight/event/rest/treasure -> reward -> map,
+// ending at ROTMOTHER), so the renderer only draws and main.js only sends input.
+import { Rng } from './rng.js';
+import { buildMap, availableRooms, MAP_ROWS, ROOM_STYLE } from './map.js';
+import { CARDS, upgraded } from './cards.js';
+import { RELICS } from './relics.js';
+import { FOES, BOSS } from './foes.js';
+import { EVENTS } from './events.js';
+import * as C from './combat.js';
+
+export const START_DECK = [
+  'Mycelial Jab', 'Mycelial Jab', 'Mycelial Jab', 'Mycelial Jab',
+  'Chitin Ward', 'Chitin Ward', 'Chitin Ward', 'Chitin Ward',
+  'Grub Feast',
+];
+export const START_HP = 70;
+export const START_ENERGY = 3;
+export const HAND_SIZE = 5;
+export const MAX_HAND = 10;
+
+let uidCounter = 1;
+
+function makeCard(name, up = false) {
+  const base = CARDS.find((c) => c.name === name && c.rarity !== 'T') ?? CARDS.find((c) => c.name === name);
+  if (!base) throw new Error(`unknown card ${name}`);
+  return { uid: uidCounter++, def: up ? upgraded(base) : base };
+}
+
+function scaleMove(move, row) {
+  const factor = 1 + row * 0.08;
+  const m = { ...move };
+  if (m.dmg) m.dmg = Math.round(m.dmg * factor);
+  if (m.block) m.block = Math.round(m.block * (1 + row * 0.12));
+  if (m.heal) m.heal = Math.round(m.heal * (1 + row * 0.1));
+  return m;
+}
+
+function scaleHp(range, row, tier) {
+  const base = range[0] + (range[1] - range[0]) * 0.5;
+  const rowFactor = tier === 'boss' ? 1 + row * 0.05 : 1 + row * 0.16;
+  return Math.round(base * rowFactor);
+}
+
+export class Run {
+  constructor(seed) {
+    this.seed = seed;
+    this.rng = new Rng(`run:${seed}`);
+    this.screen = 'map';
+    this.map = buildMap(seed);
+    this.deck = START_DECK.map((name) => makeCard(name));
+    this.relics = [];
+    this.hp = START_HP;
+    this.maxHp = START_HP;
+    this.gold = 0;
+    this.current = null;
+    this.combat = null;
+    this.reward = null;
+    this.event = null;
+    this.pendingSelect = null;
+    this.message = '';
+    this.floors = 0;
+    this.seenEvents = new Set();
+    this.stats = { fights: 0, elites: 0, cardsPlayed: 0, damage: 0 };
+    this.kills = 0;
+    this.finished = null;
+  }
+
+  // ---- navigation ----
+
+  availableRooms() {
+    return availableRooms(this.map, this.current);
+  }
+
+  canEnter(room) {
+    if (!room) return false;
+    if (!this.current) return room.row === 0;
+    return this.availableRooms().some((r) => r.row === room.row && r.col === room.col);
+  }
+
+  enterRoom(room) {
+    if (!this.canEnter(room)) return;
+    room.taken = true;
+    this.current = { row: room.row, col: room.col };
+    this.floors += 1;
+    if (room.type === 'fight' || room.type === 'elite' || room.type === 'boss') this.startFight(room);
+    else if (room.type === 'event') this.startEvent();
+    else if (room.type === 'rest') this.screen = 'rest';
+    else if (room.type === 'treasure') this.startTreasure();
+  }
+
+  // ---- fights ----
+
+  pickFoes(room) {
+    const row = room.row;
+    if (room.type === 'boss') {
+      const boss = BOSS;
+      return [{ ...boss, hp: [boss.hp[0] + row * 6, boss.hp[1] + row * 6] }];
+    }
+    if (room.type === 'elite') {
+      const pool = FOES.filter((f) => f.tier === 'elite');
+      const foe = this.rng.pick(pool);
+      const group = [{ ...foe }];
+      if (row >= 4 && this.rng.chance(0.5)) {
+        const minions = FOES.filter((f) => f.tier === 'minion');
+        group.push({ ...this.rng.pick(minions) });
+      }
+      return group;
+    }
+    const minions = FOES.filter((f) => f.tier === 'minion');
+    const count = row <= 1 ? this.rng.int(1, 2) : row <= 3 ? this.rng.int(2, 3) : this.rng.int(2, 3);
+    const picked = [];
+    for (let i = 0; i < count; i += 1) picked.push({ ...this.rng.pick(minions) });
+    return picked;
+  }
+
+  startFight(room) {
+    const row = room.row;
+    const combatLog = [];
+    const specs = this.pickFoes(room);
+    const foes = specs.map((spec) => {
+      const hp = spec.final ? spec.hp[0] + row * 6 : scaleHp(spec.hp, row, spec.tier);
+      const foe = C.makeCombatant({ name: spec.name, hp, maxHp: hp, art: spec.art, moves: spec.moves.map((m) => scaleMove(m, row)), tier: spec.tier });
+      foe.final = !!spec.final;
+      foe.gateway = !!spec.gateway;
+      return foe;
+    });
+    const player = C.makeCombatant({ name: 'The Hollow One', hp: this.hp, maxHp: this.maxHp, isPlayer: true });
+    if (this.nextShell) {
+      C.gainBlock(combatLog, player, this.nextShell);
+      this.nextShell = 0;
+    }
+    this.combat = {
+      player,
+      foes,
+      row,
+      isElite: room.type === 'elite',
+      isBoss: room.type === 'boss',
+      turn: 0,
+      drawPile: [],
+      hand: [],
+      discardPile: [],
+      exhaustPile: [],
+      energy: 0,
+      maxEnergy: START_ENERGY,
+      bonusEnergy: 0,
+      drawEndTurn: 0,
+      floats: [],
+      shake: 0,
+      log: [],
+      firstCardPlayed: false,
+      guide: 0,
+      over: false,
+      won: false,
+    };
+    this.shuffleDrawPile();
+    for (const foe of foes) C.rollIntent(foe, this.rng);
+    this.applyCombatStartRelics();
+    this.screen = 'combat';
+    this.startPlayerTurn();
+  }
+
+  shuffleDrawPile() {
+    const combat = this.combat;
+    const pile = this.deck.map((entry) => ({ ...entry }));
+    combat.drawPile = this.rng.shuffle(pile);
+    combat.discardPile = [];
+    combat.exhaustPile = [];
+    combat.hand = [];
+  }
+
+  hasRelic(name) {
+    return this.relics.includes(name);
+  }
+
+  applyCombatStartRelics() {
+    const combat = this.combat;
+    const player = combat.player;
+    const log = combat.log;
+    if (this.hasRelic('Spore Sack')) C.gainBlock(log, player, 4);
+    if (this.hasRelic('Wet Bark')) C.gainBlock(log, player, 8);
+    if (this.hasRelic('Fungal Godmoss')) C.gainBlock(log, player, 10);
+    if (this.hasRelic('Bent Fork')) for (const f of combat.foes) C.addStatus(f, 'spore', 1);
+    if (this.hasRelic('Damp Moss')) C.addStatus(player, 'regrowth', 2);
+    if (this.hasRelic('Chitin Chip')) C.addStatus(player, 'thorns', 2);
+    if (this.hasRelic('Twisted Stalk')) C.addStatus(player, 'bloom', 1);
+    if (this.hasRelic('Wither Fang')) for (const f of combat.foes) C.addStatus(f, 'wither', 1);
+    if (this.hasRelic('Rotmother Idol')) for (const f of combat.foes) C.addStatus(f, 'rot', 3);
+    if (this.hasRelic('Ancient Gill')) C.addStatus(player, 'haste', 2);
+    if (this.hasRelic('Eternal Cap')) {
+      C.gainBlock(log, player, 6);
+      C.addStatus(player, 'bloom', 1);
+      C.addStatus(player, 'regrowth', 2);
+    }
+    if (this.hasRelic('Rot Seal') && (combat.isElite || combat.isBoss)) for (const f of combat.foes) C.addStatus(f, 'wither', 2);
+  }
+
+  drawCards(n) {
+    const combat = this.combat;
+    for (let i = 0; i < n; i += 1) {
+      if (combat.hand.length >= MAX_HAND) break;
+      if (combat.drawPile.length === 0) {
+        if (combat.discardPile.length === 0) break;
+        combat.drawPile = this.rng.shuffle(combat.discardPile);
+        combat.discardPile = [];
+      }
+      combat.hand.push(combat.drawPile.pop());
+    }
+  }
+
+  startPlayerTurn() {
+    const combat = this.combat;
+    const player = combat.player;
+    combat.turn += 1;
+    combat.firstCardPlayed = false;
+    const carry = combat.nextBlock ?? 0;
+    combat.nextBlock = 0;
+    player.block = (this.hasRelic('Beetle Shell') ? Math.min(player.block, 3) : 0) + carry;
+    if (player.status.spore > 0) {
+      C.hit(combat.log, null, player, player.status.spore);
+      player.status.spore -= 1;
+    }
+    if (player.hp <= 0) {
+      player.dead = true;
+      combat.over = true;
+      combat.won = false;
+      this.hp = 0;
+      this.screen = 'gameover';
+      this.finished = 'dead';
+      return;
+    }
+    let energy = combat.maxEnergy + combat.bonusEnergy + (this.maxEnergyBonus ?? 0);
+    if (this.hasRelic('Tiny Bell') && combat.turn === 1) energy += 1;
+    if (this.hasRelic('Hollow Crown') && combat.turn === 1) energy += 2;
+    if (this.hasRelic('Fungal Clock') && combat.turn % 3 === 0) energy += 2;
+    if (player.status.sap > 0) {
+      energy -= player.status.sap;
+      player.status.sap = Math.max(0, player.status.sap - 1);
+    }
+    combat.energy = Math.max(0, energy);
+    if (this.hasRelic('Spore Heart')) for (const f of combat.foes) if (!C.isDead(f)) C.addStatus(f, 'spore', 1);
+    if (this.hasRelic('Bloom Engine')) C.addStatus(player, 'bloom', 1);
+    let draw = HAND_SIZE + (this.hasRelic('Marrow Spool') ? 1 : 0) + (this.hasRelic('Hollow Lantern') && combat.turn === 1 ? 2 : 0) + (this.hasRelic('Small Lantern') && combat.turn === 1 ? 1 : 0);
+    if (player.status.haste > 0) {
+      draw += player.status.haste;
+      player.status.haste -= 1;
+    }
+    this.drawCards(draw);
+  }
+
+  canPlay(card) {
+    const combat = this.combat;
+    if (!combat || combat.over) return false;
+    let cost = card.def.cost;
+    if (this.hasRelic('Hollow Needle') && !combat.firstCardPlayed) cost = Math.max(0, cost - 1);
+    return cost <= combat.energy;
+  }
+
+  costOf(card) {
+    let cost = card.def.cost;
+    if (this.hasRelic('Hollow Needle') && this.combat && !this.combat.firstCardPlayed) cost = Math.max(0, cost - 1);
+    return cost;
+  }
+
+  playCard(handIndex, foeIndex = 0) {
+    const combat = this.combat;
+    if (!combat || combat.over) return;
+    const card = combat.hand[handIndex];
+    if (!card || !this.canPlay(card)) return;
+    const player = combat.player;
+    const foes = combat.foes.filter((f) => !C.isDead(f));
+    let target = foes[Math.min(foeIndex, foes.length - 1)] ?? null;
+    const e = card.def.effect;
+    const log = combat.log;
+    if (e.discardAll) {
+      combat.discardPile.push(...combat.hand.splice(0, combat.hand.length));
+    }
+    const handBefore = combat.hand.length;
+    const isAttack = card.def.type === 'A';
+    const attackBonus = this.hasRelic('Sour Cap') && isAttack ? 1 : 0;
+    const rotBonus = this.hasRelic('Rot Bottle') ? 1 : 0;
+    const sporeBonus = this.hasRelic('Spore Prism') ? 1 : 0;
+    const hitOpts = { rotDouble: this.hasRelic('Rot Conduit'), thornsBonus: this.hasRelic('Thorn Crown') ? 2 : 0 };
+
+    combat.energy -= this.costOf(card);
+    combat.firstCardPlayed = true;
+    this.stats.cardsPlayed += 1;
+
+    const hits = e.hits ?? 1;
+    if (e.dmg !== undefined) {
+      for (let i = 0; i < hits; i += 1) {
+        if (!target || C.isDead(target)) target = foes.find((f) => !C.isDead(f)) ?? null;
+        if (!target) break;
+        let dmg = e.dmg;
+        if (e.execute && target.hp < target.maxHp / 2) dmg = e.execute;
+        if (e.bonusIfBlock && player.block > 0) dmg += e.bonusIfBlock;
+        if (e.dmgFromBlock) dmg = Math.round(player.block * e.dmgFromBlock);
+        C.hit(log, player, target, dmg + attackBonus, { ...hitOpts, pierce: !!e.pierce });
+      }
+    }
+    if (e.splash !== undefined && target) {
+      const other = combat.foes.find((f) => !C.isDead(f) && f !== target);
+      if (other) C.hit(log, player, other, e.splash + attackBonus);
+    }
+    if (e.dmgAll !== undefined) {
+      for (let i = 0; i < hits; i += 1) {
+        for (const f of combat.foes) if (!C.isDead(f)) C.hit(log, player, f, e.dmgAll + attackBonus, { ...hitOpts, pierce: !!e.pierce });
+      }
+    }
+    if (e.dmgAllBloom !== undefined) {
+      for (const f of combat.foes) if (!C.isDead(f)) C.hit(log, player, f, e.dmgAllBloom + player.status.bloom + attackBonus);
+    }
+    if (e.dmgAllThorns !== undefined) {
+      for (const f of combat.foes) if (!C.isDead(f)) C.hit(log, player, f, player.status.thorns + e.dmgAllThorns + attackBonus);
+    }
+    if (e.dmgAllSpore !== undefined) {
+      for (const f of combat.foes) if (!C.isDead(f)) C.hit(log, player, f, (f.status.spore ?? 0) * e.dmgAllSpore + attackBonus);
+    }
+    if (e.dmgPerPlay !== undefined && target) {
+      C.hit(log, player, target, e.dmgPerPlay * this.stats.cardsPlayed + attackBonus);
+    }
+    if (e.block !== undefined) C.gainBlock(log, player, e.block, this.hasRelic('Root Ring') ? 1 : 0);
+    if (e.blockIntent) {
+      let incoming = 0;
+      for (const f of foes) incoming += C.intentDamage(f, player);
+      C.gainBlock(log, player, incoming + (e.block ?? 0), this.hasRelic('Root Ring') ? 1 : 0);
+    }
+    if (e.blockPerHand) C.gainBlock(log, player, e.blockPerHand * combat.hand.length, this.hasRelic('Root Ring') ? 1 : 0);
+    if (e.blockBloom !== undefined) C.gainBlock(log, player, e.blockBloom + player.status.bloom, this.hasRelic('Root Ring') ? 1 : 0);
+    if (e.blockPerFoe !== undefined) C.gainBlock(log, player, e.blockPerFoe * combat.foes.filter((f) => !C.isDead(f)).length, this.hasRelic('Root Ring') ? 1 : 0);
+    if (e.nextBlock) combat.nextBlock = (combat.nextBlock ?? 0) + e.nextBlock;
+    if (e.spore && target) C.addStatus(target, 'spore', e.spore + sporeBonus);
+    if (e.rot && target) C.addStatus(target, 'rot', e.rot + rotBonus);
+    if (e.wither && target) C.addStatus(target, 'wither', e.wither);
+    if (e.sap && target) C.addStatus(target, 'sap', e.sap);
+    if (e.allSpore) for (const f of combat.foes) if (!C.isDead(f)) C.addStatus(f, 'spore', e.allSpore + sporeBonus);
+    if (e.allRot) for (const f of combat.foes) if (!C.isDead(f)) C.addStatus(f, 'rot', e.allRot + rotBonus);
+    if (e.allWither) for (const f of combat.foes) if (!C.isDead(f)) C.addStatus(f, 'wither', e.allWither);
+    if (e.doubleSpore && target) C.addStatus(target, 'spore', target.status.spore);
+    if (e.bloom) C.addStatus(player, 'bloom', e.bloom + (this.hasRelic('Bloom Jar') ? 1 : 0));
+    if (e.regrowth) C.addStatus(player, 'regrowth', e.regrowth);
+    if (e.thorns) C.addStatus(player, 'thorns', e.thorns);
+    if (e.haste) C.addStatus(player, 'haste', e.haste);
+    if (e.heal) C.heal(log, player, e.heal + (this.hasRelic('Dew Drop') ? 2 : 0));
+    if (e.selfWither) C.addStatus(player, 'wither', e.selfWither);
+    if (e.loseBlock) player.block = Math.max(0, player.block - e.loseBlock);
+    if (e.cleanseWither) player.status.wither = 0;
+    if (e.cleanseRot) player.status.rot = 0;
+    if (e.draw) this.drawCards(e.draw);
+    if (e.discard && combat.hand.length > 1) {
+      const idx = combat.hand.findIndex((c) => c.uid !== card.uid);
+      if (idx >= 0) combat.discardPile.push(...combat.hand.splice(idx, 1));
+    }
+    if (e.gainEnergy) combat.energy += e.gainEnergy;
+    if (e.loseEnergy) combat.energy = Math.max(0, combat.energy - e.loseEnergy);
+    if (e.nextEnergy) combat.bonusEnergy += e.nextEnergy;
+    if (e.energyOnKill && target && C.isDead(target)) combat.energy += e.energyOnKill;
+    if (e.energyIfSpore && target && target.status.spore > 0) combat.energy += e.energyIfSpore;
+    if (e.healOnKill && target && C.isDead(target)) C.heal(log, player, e.healOnKill);
+    if (e.drawAfterDiscard) this.drawCards(handBefore + e.drawAfterDiscard);
+    if (e.drawOnKill) {
+      // If the last hit killed a foe, draw.
+      if (target && C.isDead(target)) this.drawCards(e.drawOnKill);
+    }
+    if (e.energyPerTurn) combat.bonusEnergy += e.energyPerTurn;
+    if (e.drawEndTurn) combat.drawEndTurn += e.drawEndTurn;
+
+    if (this.hasRelic('Sporeburst')) {
+      for (const f of combat.foes) {
+        if (C.isDead(f) && !f.burstDone) {
+          f.burstDone = true;
+          this.kills += 1;
+          for (const other of combat.foes) if (!C.isDead(other)) C.hit(log, player, other, 6);
+        }
+      }
+    }
+
+    const handIdx = combat.hand.indexOf(card);
+    if (handIdx >= 0) combat.hand.splice(handIdx, 1);
+    if (e.exhaust) {
+      combat.exhaustPile.push(card);
+      if (this.hasRelic('Compost Bin')) C.gainBlock(log, player, 2);
+    } else {
+      combat.discardPile.push(card);
+    }
+    this.resolveFloats();
+    this.checkFightEnd();
+  }
+
+  resolveFloats() {
+    const combat = this.combat;
+    const log = combat.log;
+    combat.floats = log.map((entry) => {
+      const t = entry.target;
+      return {
+        target: t ? t.id : null,
+        amount: entry.amount,
+        kind: entry.kind === 'hit' ? (entry.spore ? 'spore' : entry.thorns ? 'block' : 'hit') : entry.kind,
+        ttl: 1,
+      };
+    });
+    combat.log = [];
+    combat.shake = Math.min(12, combat.floats.filter((f) => f.kind === 'hit').length * 3);
+  }
+
+  endTurn() {
+    const combat = this.combat;
+    if (!combat || combat.over) return;
+    const player = combat.player;
+    combat.discardPile.push(...combat.hand.splice(0, combat.hand.length));
+    if (player.status.regrowth > 0) {
+      C.heal(combat.log, player, player.status.regrowth);
+      player.status.regrowth -= 1;
+    }
+    if (this.hasRelic('Gill Comb')) C.gainBlock(combat.log, player, 2);
+    if (this.hasRelic('Chitin Heart')) C.gainBlock(combat.log, player, player.status.thorns);
+    this.foeTurn();
+    if (combat.over) return;
+    if (combat.foes.every((f) => C.isDead(f))) {
+      this.checkFightEnd();
+      return;
+    }
+    if (combat.drawEndTurn) this.drawCards(combat.drawEndTurn);
+    this.resolveFloats();
+    this.startPlayerTurn();
+  }
+
+  foeTurn() {
+    const combat = this.combat;
+    const player = combat.player;
+    for (const foe of combat.foes) {
+      if (C.isDead(foe)) continue;
+      foe.block = 0;
+      C.tickSpore(combat.log, foe, this.hasRelic('Spore Prism') ? 1 : 0);
+      if (C.isDead(foe)) continue;
+      const move = foe.intent;
+      if (move) {
+        const sapPenalty = Math.min(foe.status.sap ?? 0, 4);
+        if (move.dmg) {
+          const hits = move.hits ?? 1;
+          for (let i = 0; i < hits; i += 1) {
+            if (player.hp <= 0) break;
+            C.hit(combat.log, foe, player, Math.max(0, move.dmg + foe.buff - sapPenalty), { thornsBonus: this.hasRelic('Thorn Crown') ? 2 : 0 });
+          }
+        }
+        if (move.block) C.gainBlock(combat.log, foe, move.block);
+        if (move.spore) C.addStatus(player, 'spore', move.spore);
+        if (move.rot) C.addStatus(player, 'rot', move.rot);
+        if (move.wither) C.addStatus(player, 'wither', move.wither);
+        if (move.thorns) C.addStatus(foe, 'thorns', move.thorns);
+        if (move.regrowth) C.addStatus(foe, 'regrowth', move.regrowth);
+        if (move.heal) C.heal(combat.log, foe, move.heal);
+        if (move.buff) foe.buff += move.buff;
+        if (move.bloom) C.addStatus(foe, 'bloom', move.bloom);
+      }
+      if (foe.status.sap > 0) foe.status.sap -= 1;
+      C.tickRegrowth(combat.log, foe);
+      C.rollIntent(foe, this.rng);
+    }
+    if (player.hp <= 0) {
+      player.dead = true;
+      combat.over = true;
+      combat.won = false;
+      this.hp = 0;
+      this.screen = 'gameover';
+      this.finished = 'dead';
+    }
+  }
+
+  checkFightEnd() {
+    const combat = this.combat;
+    if (combat.foes.every((f) => C.isDead(f))) {
+      combat.over = true;
+      combat.won = true;
+      this.hp = Math.max(1, combat.player.hp);
+      this.stats.fights += combat.isElite ? 0 : 1;
+      this.stats.elites += combat.isElite ? 1 : 0;
+      if (this.hasRelic('Bog Pearl')) this.hp = Math.min(this.maxHp, this.hp + 3);
+      if (this.hasRelic('Mycelium Map') && combat.isElite) this.hp = Math.min(this.maxHp, this.hp + 5);
+      if (combat.isBoss) {
+        this.screen = 'victory';
+        this.finished = 'victory';
+      } else {
+        this.offerRewards(combat.isElite ? 'elite' : 'fight');
+      }
+    }
+  }
+
+  // ---- rewards: the GRAFT / COMPOST fork ----
+
+  rollCard(rarityWeights) {
+    const pool = CARDS.filter((c) => c.rarity !== 'T');
+    const roll = this.rng.weighted(rarityWeights);
+    const options = pool.filter((c) => c.rarity === roll.rarity);
+    return this.rng.pick(options);
+  }
+
+  offerRewards(kind) {
+    const weights = kind === 'elite'
+      ? [{ rarity: 'C', weight: 40 }, { rarity: 'U', weight: 40 }, { rarity: 'R', weight: 17 }, { rarity: 'M', weight: 3 }]
+      : [{ rarity: 'C', weight: 62 }, { rarity: 'U', weight: 29 }, { rarity: 'R', weight: 8 }, { rarity: 'M', weight: 1 }];
+    const cards = [];
+    const seen = new Set();
+    while (cards.length < 3) {
+      const c = this.rollCard(weights);
+      if (seen.has(c.name)) continue;
+      seen.add(c.name);
+      cards.push(c);
+    }
+    this.reward = { kind, cards, relics: [], composted: false };
+    this.screen = 'reward';
+  }
+
+  takeReward(index) {
+    const reward = this.reward;
+    if (!reward || reward.composted) return;
+    const card = reward.cards[index];
+    if (!card) return;
+    this.deck.push(makeCard(card.name));
+    reward.composted = true;
+    if (reward.kind === 'elite') {
+      const relic = this.rollRelic();
+      if (relic) this.relics.push(relic.name);
+    }
+    this.toMap();
+  }
+
+  compostReward() {
+    const reward = this.reward;
+    if (!reward || reward.composted) return;
+    reward.composted = true;
+    this.hp = Math.min(this.maxHp, this.hp + (reward.kind === 'elite' ? 12 : 6));
+    this.toMap();
+  }
+
+  rollRelic() {
+    const pool = RELICS.filter((r) => !this.relics.includes(r.name));
+    if (pool.length === 0) return null;
+    return this.rng.pick(pool);
+  }
+
+  startTreasure() {
+    const relic = this.rollRelic();
+    this.reward = { kind: 'treasure', cards: [], relics: relic ? [relic] : [], composted: false };
+    this.screen = 'treasure';
+  }
+
+  takeTreasure() {
+    const reward = this.reward;
+    if (!reward || reward.composted) return;
+    for (const r of reward.relics) this.relics.push(r.name);
+    reward.composted = true;
+    this.toMap();
+  }
+
+  compostTreasure() {
+    const reward = this.reward;
+    if (!reward || reward.composted) return;
+    reward.composted = true;
+    this.hp = Math.min(this.maxHp, this.hp + 8);
+    this.toMap();
+  }
+
+  toMap() {
+    this.reward = null;
+    this.event = null;
+    this.screen = 'map';
+  }
+
+  // ---- rest ----
+
+  restCompost() {
+    this.hp = Math.min(this.maxHp, this.hp + Math.round(this.maxHp * 0.3));
+    this.toMap();
+  }
+
+  restGraft() {
+    this.openSelect('upgrade', (card) => {
+      const idx = this.deck.findIndex((c) => c.uid === card.uid);
+      if (idx >= 0) this.deck[idx] = makeCard(card.def.name, true);
+      this.toMap();
+    });
+  }
+
+  // ---- events ----
+
+  startEvent() {
+    const pool = EVENTS.filter((e) => !this.seenEvents.has(e.name));
+    const event = this.rng.pick(pool.length > 0 ? pool : EVENTS);
+    this.seenEvents.add(event.name);
+    this.event = event;
+    this.screen = 'event';
+  }
+
+  chooseEvent(index) {
+    const event = this.event;
+    if (!event) return;
+    const choice = event.choices[index];
+    if (!choice) return;
+    if (choice.cost && choice.cost.card) {
+      this.pendingSelect = { mode: 'remove', choice, eventName: event.name };
+      this.openSelect('remove', (card) => {
+        const idx = this.deck.findIndex((c) => c.uid === card.uid);
+        if (idx >= 0) this.deck.splice(idx, 1);
+        this.applyEventChoice(choice);
+      });
+      return;
+    }
+    this.applyEventChoice(choice);
+  }
+
+  applyEventChoice(choice) {
+    const cost = choice.cost ?? {};
+    if (cost.hp) this.hp -= cost.hp;
+    if (cost.maxHp) this.maxHp -= cost.maxHp;
+    if (this.hp <= 0) {
+      this.hp = 0;
+      this.screen = 'gameover';
+      this.finished = 'dead';
+      return;
+    }
+    const value = choice.value;
+    switch (choice.verb) {
+      case 'heal':
+        this.hp = Math.min(this.maxHp, this.hp + (value ?? 0));
+        break;
+      case 'maxHp':
+        this.maxHp += value ?? 0;
+        this.hp = Math.min(this.maxHp, this.hp + (value ?? 0));
+        break;
+      case 'addRelic': {
+        let relic = null;
+        if (value === 'random' || value === undefined) relic = this.rollRelic();
+        else relic = RELICS.find((r) => r.name === value) ?? this.rollRelic();
+        if (relic) this.relics.push(relic.name);
+        break;
+      }
+      case 'addCard': {
+        let name = value;
+        if (name === 'randomMythic') name = this.rng.pick(CARDS.filter((c) => c.rarity === 'M')).name;
+        if (name) this.deck.push(makeCard(name));
+        break;
+      }
+      case 'removeCard':
+        break;
+      case 'upgradeCard':
+        break;
+      case 'permanentEnergy':
+        this.maxEnergyBonus = (this.maxEnergyBonus ?? 0) + (value ?? 1);
+        break;
+      case 'nextShell':
+        this.nextShell = (this.nextShell ?? 0) + (value ?? 0);
+        break;
+      case 'gambleRelic': {
+        if (this.relics.length > 0 && this.rng.chance(0.5)) {
+          this.relics.splice(this.rng.int(0, this.relics.length - 1), 1);
+          const relic = this.rollRelic();
+          if (relic) this.relics.push(relic.name);
+        } else if (this.relics.length > 0) {
+          this.hp = Math.min(this.maxHp, this.hp + 10);
+        }
+        break;
+      }
+      case 'gambleCard': {
+        if (this.rng.chance(0.5) && this.deck.length > 1) {
+          const idx = this.rng.int(0, this.deck.length - 1);
+          this.deck[idx] = makeCard(this.deck[idx].def.name, true);
+        }
+        break;
+      }
+      case 'none':
+      default:
+        break;
+    }
+    if (choice.verb === 'removeCard' && !this.pendingSelect) {
+      this.openSelect('remove', () => this.toMap());
+      return;
+    }
+    if (choice.verb === 'upgradeCard') {
+      this.openSelect('upgrade', () => this.toMap());
+      return;
+    }
+    this.toMap();
+  }
+
+  // ---- card select ----
+
+  openSelect(mode, callback) {
+    this.select = { mode, callback };
+    this.screen = 'select';
+  }
+
+  selectCard(uid) {
+    if (!this.select) return;
+    const card = this.deck.find((c) => c.uid === uid);
+    if (!card) return;
+    if (this.select.mode === 'upgrade' && card.def.isUpgraded) return;
+    const callback = this.select.callback;
+    this.select = null;
+    callback(card);
+  }
+
+  cancelSelect() {
+    this.select = null;
+    this.toMap();
+  }
+
+  // ---- combat helpers for the UI ----
+
+  aliveFoes() {
+    return this.combat ? this.combat.foes.filter((f) => !C.isDead(f)) : [];
+  }
+
+  incomingDamage() {
+    if (!this.combat) return 0;
+    return this.aliveFoes().reduce((sum, f) => sum + C.intentDamage(f, this.combat.player), 0);
+  }
+
+  /** Autopilot used by the screenshot scenes and by the demo: play greedily, then end. */
+  autoPlayTurn(aggressive = true) {
+    const combat = this.combat;
+    if (!combat || combat.over) return;
+    let guard = 0;
+    while (guard < 30 && !combat.over) {
+      guard += 1;
+      const incoming = this.incomingDamage();
+      const playable = combat.hand.map((c, i) => ({ c, i })).filter(({ c }) => this.canPlay(c));
+      if (playable.length === 0) break;
+      let choice = null;
+      const attack = playable.find(({ c }) => c.def.type === 'A');
+      const defense = playable.find(({ c }) => c.def.type === 'S');
+      const ritual = playable.find(({ c }) => c.def.type === 'R');
+      if (incoming >= combat.player.hp + combat.player.block && defense) choice = defense;
+      else if (aggressive && attack) choice = attack;
+      else if (defense && incoming > combat.player.block) choice = defense;
+      else choice = ritual ?? attack ?? defense ?? playable[0];
+      const foeIndex = this.aliveFoes().findIndex((f) => f.hp === Math.min(...this.aliveFoes().map((x) => x.hp)));
+      this.playCard(choice.i, Math.max(0, foeIndex));
+      if (combat.over) return;
+    }
+    if (!combat.over) this.endTurn();
+  }
+}

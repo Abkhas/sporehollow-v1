@@ -1,0 +1,147 @@
+// The fight engine: player and foes take turns. Player: start turn (relics, statuses), play
+// cards from a hand of 5, end turn; foes: each resolves its shown intent, then statuses tick.
+// Damage is (base + BLOOM) * multipliers; SHELL absorbs it; ROT and WITHER are multipliers.
+// Every mutation goes through this module so the same code drives the game, the shots and the
+// autopilot.
+import { COLORS } from './theme.js';
+
+let nextId = 1;
+
+export function makeCombatant(spec) {
+  return {
+    id: nextId++,
+    name: spec.name,
+    hp: spec.hp,
+    maxHp: spec.maxHp ?? spec.hp,
+    block: 0,
+    status: { spore: 0, bloom: 0, wither: 0, rot: 0, regrowth: 0, thorns: 0, sap: 0, haste: 0 },
+    isPlayer: !!spec.isPlayer,
+    art: spec.art ?? null,
+    moves: spec.moves ?? [],
+    moveIndex: 0,
+    intent: null,
+    buff: 0,
+    tier: spec.tier ?? 'minion',
+    dead: false,
+  };
+}
+
+export function statusOf(c, key) {
+  return c.status[key] ?? 0;
+}
+
+export function addStatus(c, key, amount) {
+  if (!c || c.dead) return;
+  c.status[key] = (c.status[key] ?? 0) + amount;
+  if (c.status[key] < 0) c.status[key] = 0;
+}
+
+export function isDead(c) {
+  return c.dead || c.hp <= 0;
+}
+
+/** Damage a foe or the player takes, after SHELL, ROT and WITHER. */
+export function computeDamage(source, target, base, opts = {}) {
+  let dmg = base;
+  if (source && source.status.bloom) dmg += source.status.bloom;
+  if (source && source.status.wither) dmg = Math.round(dmg * Math.max(0.25, 1 - 0.25 * Math.min(4, source.status.wither)));
+  if (target && target.status.rot) dmg = Math.round(dmg * (opts.rotDouble ? 2 : 1.5));
+  return Math.max(0, Math.round(dmg));
+}
+
+/** The damage a move would deal to the player, for intents and the Mirror Gill card. */
+export function intentDamage(foe, player) {
+  if (!foe.intent || !foe.intent.dmg) return 0;
+  const hits = foe.intent.hits ?? 1;
+  const each = computeDamage(foe, player, foe.intent.dmg + foe.buff);
+  return each * hits;
+}
+
+/** Apply damage to a target: SHELL first (unless pierce), then hp. Returns damage dealt. */
+export function hit(log, source, target, base, opts = {}) {
+  let dmg = computeDamage(source, target, base, opts);
+  if (opts.pierce) {
+    target.hp -= dmg;
+  } else {
+    const absorbed = Math.min(target.block, dmg);
+    target.block -= absorbed;
+    target.hp -= dmg - absorbed;
+  }
+  log.push({ kind: 'hit', source, target, amount: dmg, pierce: !!opts.pierce });
+  if (target.status.thorns && source && !source.isPlayer) {
+    const back = target.status.thorns + (opts.thornsBonus ?? 0);
+    source.hp -= back;
+    log.push({ kind: 'hit', source: target, target: source, amount: back, thorns: true });
+  }
+  if (target.hp <= 0) {
+    target.dead = true;
+    log.push({ kind: 'death', target });
+  }
+  return dmg;
+}
+
+export function heal(log, target, amount) {
+  const before = target.hp;
+  target.hp = Math.min(target.maxHp, target.hp + amount);
+  if (target.hp !== before) log.push({ kind: 'heal', target, amount: target.hp - before });
+}
+
+export function gainBlock(log, target, amount, relicBonus = 0) {
+  const total = amount + relicBonus;
+  if (total <= 0) return;
+  target.block += total;
+  log.push({ kind: 'block', target, amount: total });
+}
+
+export function damageAll(log, source, targets, base, opts = {}) {
+  for (const t of targets) if (!isDead(t)) hit(log, source, t, base, opts);
+}
+
+/** SPORE ticks at the start of a foe's turn: damage, then decrement. */
+export function tickSpore(log, foe, bonus = 0) {
+  if (foe.status.spore > 0) {
+    const dmg = foe.status.spore + bonus;
+    foe.hp -= dmg;
+    log.push({ kind: 'hit', source: null, target: foe, amount: dmg, spore: true });
+    if (foe.hp <= 0) {
+      foe.dead = true;
+      log.push({ kind: 'death', target: foe });
+    }
+    foe.status.spore -= 1;
+  }
+}
+
+/** REGROWTH ticks at a foe's end: heal, then decrement. */
+export function tickRegrowth(log, c, mult = 1) {
+  if (c.status.regrowth > 0 && !c.dead) {
+    heal(log, c, c.status.regrowth * mult);
+    c.status.regrowth -= 1;
+  }
+}
+
+/** Roll the next intent for a foe from its move list (deterministic: the list is cycled). */
+export function rollIntent(foe, rng) {
+  if (foe.moves.length === 0) {
+    foe.intent = null;
+    return;
+  }
+  const move = foe.moves[foe.moveIndex % foe.moves.length];
+  foe.moveIndex += 1;
+  foe.intent = move;
+}
+
+/** The player's attack total for one card play, before SHELL. */
+export function cardDamage(player, card) {
+  const e = card.effect;
+  if (e.dmgFromBlock) return Math.round(player.block * e.dmgFromBlock) + (player.status.bloom ?? 0);
+  if (e.dmgAllBloom) return e.dmgAllBloom + (player.status.bloom ?? 0);
+  return 0;
+}
+
+export const FLOAT_COLORS = {
+  hit: '#ff5d5d',
+  spore: COLORS.spore,
+  block: COLORS.chitin,
+  heal: COLORS.lime,
+  buff: COLORS.gold,
+};

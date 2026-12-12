@@ -1,0 +1,6 @@
+[
+  { "name": "1-cover.png", "query": "?shot=cover&seed=1" },
+  { "name": "2-map.png", "query": "?shot=map&seed=1" },
+  { "name": "3-boss.png", "query": "?shot=boss&seed=1" },
+  { "name": "4-fork.png", "query": "?shot=fork&seed=1" }
+]

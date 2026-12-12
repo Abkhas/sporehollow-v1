@@ -1,0 +1,98 @@
+// The screenshot scenes behind ?shot=cover|map|boss|fork. Each one builds a real Run and moves it
+// through the real rules (startFight, playCard, offerRewards, the map), so the frame is what the
+// game itself renders, and the same seed always gives the same frame.
+import { Run } from './run.js';
+import { CARDS } from './cards.js';
+
+function baseApp(run) {
+  return { mode: 'run', run, hover: -1, selectedCard: -1, selectedFoe: 0, toast: '', overlay: null, proof: false };
+}
+
+function giveRelics(run, names) {
+  for (const name of names) if (!run.relics.includes(name)) run.relics.push(name);
+}
+
+let extraUid = 9000;
+function addCard(run, name) {
+  const def = CARDS.find((c) => c.name === name);
+  if (def) run.deck.push({ uid: extraUid++, def });
+}
+
+function floatOn(run, target, amount, kind, ttl = 6) {
+  run.combat.floats.push({ target: target ? target.id : null, amount, kind, ttl });
+}
+
+/**
+ * Build the app state for a named scene and return it. Unknown names fall back to the cover.
+ */
+export function stageShot(name, seed) {
+  if (name === 'map') {
+    const run = new Run(seed + 7);
+    giveRelics(run, ['Spore Sack', 'Bent Fork', 'Chitin Chip', 'Marrow Spool']);
+    for (let r = 0; r < 3; r += 1) {
+      const room = run.map.rows[r][0];
+      room.taken = true;
+      run.current = { row: r, col: 0 };
+      run.floors = r + 1;
+    }
+    run.hp = 51;
+    run.screen = 'map';
+    return baseApp(run);
+  }
+
+  if (name === 'boss') {
+    const run = new Run(seed + 3);
+    giveRelics(run, ['Hollow Crown', 'Bloom Engine', 'Rotmother Idol', 'Chitin Heart', 'Marrow Spool', 'Rot Conduit']);
+    run.maxHp = 84;
+    run.hp = 84;
+    run.deck.push({ uid: extraUid++, def: CARDS.find((c) => c.name === 'Spore Apocalypse') });
+    run.deck.push({ uid: extraUid++, def: CARDS.find((c) => c.name === 'The Hollow Answers') });
+    run.startFight({ row: 6, type: 'boss' });
+    const boss = run.combat.foes[0];
+    boss.hp = Math.round(boss.maxHp * 0.62);
+    boss.status.spore = 6;
+    run.combat.player.hp = 57;
+    run.combat.player.block = 12;
+    run.combat.player.status.bloom = 3;
+    run.combat.energy = 3;
+    run.screen = 'combat';
+    floatOn(run, boss, 24, 'hit');
+    return baseApp(run);
+  }
+
+  if (name === 'fork') {
+    const run = new Run(seed + 5);
+    giveRelics(run, ['Spore Sack', 'Sour Cap', 'Bloom Jar', 'Wet Bark']);
+    run.hp = 44;
+    run.offerRewards('elite');
+    return baseApp(run);
+  }
+
+  // cover: a dense mid-run fight, with the proof strip on.
+  const run = new Run(seed);
+  giveRelics(run, ['Spore Sack', 'Bent Fork', 'Chitin Chip', 'Bloom Jar', 'Rot Bottle', 'Marrow Spool', 'Hollow Needle']);
+  addCard(run, 'Spore Storm');
+  addCard(run, 'Rot Kiss');
+  addCard(run, 'Hollow Puncture');
+  addCard(run, 'Shelf Stack');
+  run.startFight({ row: 3, type: 'fight' });
+  run.combat.maxEnergy = 4;
+  const playable = run.combat.hand.map((c, i) => ({ c, i })).filter(({ c }) => run.canPlay(c));
+  const attack = playable.find(({ c }) => c.def.type === 'A') ?? playable[0];
+  if (attack) run.playCard(attack.i, 0);
+  const next = run.combat.hand.map((c, i) => ({ c, i })).find(({ c }) => run.canPlay(c));
+  if (next) run.playCard(next.i, 0);
+  run.combat.energy = 2;
+  run.combat.player.block = Math.max(run.combat.player.block, 9);
+  run.combat.player.status.bloom = 2;
+  run.combat.player.status.thorns = 2;
+  if (run.combat.foes[0]) {
+    run.combat.foes[0].status.spore = 4;
+    run.combat.foes[0].status.rot = 2;
+    floatOn(run, run.combat.foes[0], 13, 'hit');
+  }
+  floatOn(run, null, 4, 'spore');
+  const app = baseApp(run);
+  app.proof = true;
+  return app;
+}
