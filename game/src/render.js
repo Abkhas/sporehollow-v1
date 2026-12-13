@@ -1499,8 +1499,14 @@ function drawCombat(ctx, run, app, hitboxes, t) {
   });
   // Incoming damage warning, kept clear of the intent pills.
   const incoming = run.incomingDamage();
-  const incLabel = incoming > 0 ? `INCOMING ${incoming}` : 'NO INCOMING HIT';
-  const incColor = incoming > 0 ? COLORS.blood : COLORS.chitin;
+  // What the badge promises is what reaches hp: SHELL eats its share first.
+  const incShell = Math.min(run.combat ? run.combat.player.block : 0, incoming);
+  const incThrough = incoming - incShell;
+  const incLabel = incoming === 0 ? 'NO INCOMING HIT'
+    : incThrough === 0 ? `INCOMING ${incoming} · SHELL EATS IT`
+      : incShell > 0 ? `INCOMING ${incoming} · ${incThrough} to hp`
+        : `INCOMING ${incoming}`;
+  const incColor = incThrough > 0 ? COLORS.blood : COLORS.chitin;
   // Measure with the font the label is drawn in (12px bold), or the text outgrows its pill.
   ctx.font = `bold 12px ${FONT.ui}`;
   const incW = Math.max(130, ctx.measureText(incLabel).width + 34);
