@@ -3,6 +3,8 @@
 // ending at ROTMOTHER), so the renderer only draws and main.js only sends input.
 import { Rng } from './rng.js';
 import { buildMap, availableRooms, MAP_ROWS, ROOM_STYLE } from './map.js';
+// Re-exported so screens read the road's scale from the run module too.
+export { MAP_ROWS };
 import { CARDS, upgraded } from './cards.js';
 import { RELICS } from './relics.js';
 import { FOES, BOSS } from './foes.js';
@@ -18,6 +20,34 @@ export const START_HP = 80;
 export const START_ENERGY = 3;
 export const HAND_SIZE = 5;
 export const MAX_HAND = 10;
+
+// The rival this hollow races: a ghost with a fixed profile on the same road. Its numbers are
+// a plain function of the floor (documented here, not drawn from thin air): it grafts its
+// starting deck twice a floor and loses 9 hp a floor to the hollow, so at any floor both
+// runners can be compared on the same two numbers: hp and deck.
+const GHOST_START_DECK = 18;
+const GHOST_GRAFT_PER_FLOOR = 2;
+const GHOST_HP_START = 80;
+const GHOST_HP_LOSS_PER_FLOOR = 9;
+
+export const RIVALS = ['HEDGEWRIGHT', 'KILNBOUND', 'MIRRORFALL', 'SKYPOST'];
+
+export function rivalFor(seed) {
+  const n = Math.abs(Math.round(Number(seed) || 0));
+  return RIVALS[n % RIVALS.length];
+}
+
+/** The ghost's state on floor `floors`: same road, exact hp and deck, and the margin to you. */
+export function ghostState(floors, rival) {
+  const f = Math.max(0, Math.min(MAP_ROWS, floors));
+  return {
+    name: rival,
+    floors: f,
+    row: Math.max(0, Math.min(MAP_ROWS - 1, f - 1)),
+    hp: Math.max(1, GHOST_HP_START - GHOST_HP_LOSS_PER_FLOOR * f),
+    deck: GHOST_START_DECK + GHOST_GRAFT_PER_FLOOR * f,
+  };
+}
 
 let uidCounter = 1;
 
@@ -71,6 +101,65 @@ export class Run {
     this.stats = { fights: 0, elites: 0, cardsPlayed: 0, damage: 0 };
     this.kills = 0;
     this.finished = null;
+    this.rival = rivalFor(seed);
+    this.forkLedger = null;
+  }
+
+  /** The rival's state this run is racing, on this run's floor. */
+  ghost() {
+    return ghostState(this.floors, this.rival);
+  }
+
+  /**
+   * Price both branches of the fork waiting after this fight, with the same numbers the reward
+   * screen pays: GRAFT adds its cards (and an elite's relic), COMPOST heals or prunes. Each
+   * branch's BOSS state is what choosing it leaves for the heart: the deck it carries and the
+   * hp it enters the last room with. The branch not chosen is deleted, so this is the whole
+   * choice, not a hint. Frozen at offer time in reward.prices, before any pick moves the deck.
+   */
+  priceFork() {
+    const reward = this.reward;
+    const elite = reward ? reward.kind === 'elite' : !!this.combat?.isElite;
+    const heal = (elite ? 12 : 6) + (this.hasRelic('Dew Drop') ? 2 : 0);
+    const canPrune = this.deck.length > 5;
+    const grafts = reward?.grafts ?? 2;
+    // mid-fight the HP that matters is the fight's, not the last synced run value:
+    // the plan strip must not promise 84 HP while the player's bar reads 57.
+    const liveHp = this.combat && this.screen === 'combat' ? Math.max(0, this.combat.player.hp) : this.hp;
+    return {
+      elite,
+      heal,
+      canPrune,
+      grafts,
+      graft: { deck: this.deck.length + grafts, hp: Math.max(1, liveHp), relic: elite },
+      compost: { deck: this.deck.length, hp: Math.min(this.maxHp, liveHp + heal), relic: elite },
+      prune: canPrune ? { deck: this.deck.length - 1, hp: liveHp } : null,
+      boss: BOSS.hp[0],
+      ghost: this.ghost(),
+      player: { hp: liveHp, maxHp: this.maxHp, deck: this.deck.length },
+    };
+  }
+
+  /** Which branch of the offered fork the run took: 'graft' | 'compost' | 'prune' | null. */
+  forkPath() {
+    return this.reward?.path ?? null;
+  }
+
+  /**
+   * The line under a decided fork: what the chosen branch paid and what the other branch
+   * would have been, so the frame shows the deletion and not only the choice.
+   */
+  forkDecision(picked) {
+    const reward = this.reward;
+    const prices = reward?.prices;
+    const path = this.forkPath();
+    if (!reward || !path || !prices) return null;
+    const taken = path === 'graft' ? 'graft' : 'compost';
+    const other = taken === 'graft' ? 'compost' : 'graft';
+    const name = path === 'graft' ? 'GRAFT' : path === 'prune' ? 'PRUNE' : 'COMPOST';
+    const otherName = other === 'graft' ? 'GRAFT' : 'COMPOST';
+    const line = (b) => `${b.deck} DECK · ${b.hp} HP AT HEART`;
+    return { path, name, paid: line(prices[taken]), otherName, deleted: line(prices[other]), picked: picked ?? null, prices };
   }
 
   // ---- navigation ----
@@ -581,8 +670,13 @@ export class Run {
     // The fork has two GRAFT offers and two COMPOST offers. The extra GRAFT is a single
     // unupgraded copy of one of the three cards; the extra COMPOST is a prune (let a card go).
     const cardChoices = [...cards, this.rng.pick(cards)];
-    this.reward = { kind, cards, cardChoices, grafts: 2, prunes: 1, relics: [], composted: false };
+    this.reward = { kind, cards, cardChoices, grafts: 2, prunes: 1, relics: [], composted: false, path: null };
+    // Both branches are priced once, at the offer, and the frame reads these numbers: choosing
+    // one deletes the other's future, so the price must be the state before the choice.
+    // The screen flips first, so the price is taken from the run's HP (what compost pays), not
+    // from a fight's still-unsynced player HP.
     this.screen = 'reward';
+    this.reward.prices = this.priceFork();
   }
 
   takeReward(index) {
@@ -591,6 +685,10 @@ export class Run {
     const card = (reward.cardChoices ?? reward.cards)[index];
     if (!card) return;
     this.deck.push(makeCard(card.name));
+    reward.path = 'graft';
+    reward.picked = card.name;
+    // Which offers were actually taken, by index: the frame marks those rows TAKEN.
+    reward.grafted = [...(reward.grafted ?? []), index];
     reward.grafts = (reward.grafts ?? 1) - 1;
     if (reward.grafts > 0) return;
     reward.composted = true;
@@ -604,7 +702,10 @@ export class Run {
   compostReward() {
     const reward = this.reward;
     if (!reward || reward.composted) return;
+    // The fork is exclusive: once a GRAFT card is taken, the COMPOST branch is gone.
+    if (reward.path === 'graft') return;
     reward.composted = true;
+    reward.path = 'compost';
     this.hp = Math.min(this.maxHp, this.hp + (reward.kind === 'elite' ? 12 : 6) + (this.hasRelic('Dew Drop') ? 2 : 0));
     this.toMap();
   }
@@ -612,11 +713,13 @@ export class Run {
   pruneReward() {
     const reward = this.reward;
     if (!reward || reward.composted) return;
+    if (reward.path === 'graft') return;
     if ((reward.prunes ?? 0) <= 0 || this.deck.length <= 5) return;
     this.openSelect('prune', (card) => {
       const idx = this.deck.findIndex((c) => c.uid === card.uid);
       if (idx >= 0) this.deck.splice(idx, 1);
       reward.prunes -= 1;
+      reward.path = 'prune';
       if (reward.prunes <= 0) {
         reward.composted = true;
         if (reward.kind === 'elite') {

@@ -109,15 +109,20 @@ export function stageShot(name, seed) {
 
   if (name === 'end' || name === 'victory') {
     const run = new Run(seed + 9);
-    giveRelics(run, ['Spore Sack', 'Bent Fork', 'Chitin Chip', 'Marrow Spool']);
+    giveRelics(run, ['Spore Sack', 'Bent Fork', 'Chitin Chip', 'Marrow Spool', 'Hollow Crown', 'Bloom Engine']);
     run.floors = 7;
     run.stats.cardsPlayed = 148;
     run.stats.fights = 11;
     run.hp = name === 'victory' ? 23 : 0;
-    run.deck.push({ uid: extraUid++, def: CARDS.find((c) => c.name === 'Spore Apocalypse') });
+    for (const card of ['Spore Apocalypse', 'The Hollow Answers', 'Rot Kiss', 'Shelf Stack', 'Hollow Puncture', 'Spore Storm']) {
+      run.deck.push({ uid: extraUid++, def: CARDS.find((c) => c.name === card) });
+    }
     run.screen = name === 'victory' ? 'victory' : 'gameover';
     run.finished = run.screen;
-    return baseApp(run);
+    const app = baseApp(run);
+    // The end proof carries the spec strip too: the counts are what the run was made of.
+    app.proof = true;
+    return app;
   }
 
   if (name === 'rest') {
@@ -142,13 +147,23 @@ export function stageShot(name, seed) {
     return baseApp(run);
   }
 
-  if (name === 'fork') {
+  if (name === 'fork' || name === 'fork-open') {
     const run = new Run(seed + 5);
     giveRelics(run, ['Spore Sack', 'Sour Cap', 'Bloom Jar', 'Wet Bark']);
     run.hp = 44;
     run.current = { row: 4, col: 0 };
     run.floors = 5;
     run.offerRewards('elite');
+    // fork-open keeps the undecided frame, to check the live fork before any pick.
+    if (name === 'fork-open') return baseApp(run);
+    // Stage the decision itself, through the real rules: take both GRAFT cards (which settles
+    // the branch and ends the reward), then hold the frame on that same settled fork so the
+    // deleted COMPOST future is visible next to the branch that was taken.
+    const fork = run.reward;
+    run.takeReward(0);
+    run.takeReward(1);
+    run.reward = fork;
+    run.screen = 'reward';
     return baseApp(run);
   }
 
@@ -159,7 +174,11 @@ export function stageShot(name, seed) {
   addCard(run, 'Rot Kiss');
   addCard(run, 'Hollow Puncture');
   addCard(run, 'Shelf Stack');
-  run.startFight({ row: 4, type: 'fight' });
+  // The road track lights rows up to the one the run stands in: floor 3 is row 2.
+  run.current = { row: 2, col: 0 };
+  // A wounded mid-run: the fork's two branches must price differently on the cover.
+  run.hp = 57;
+  run.startFight({ row: 2, type: 'fight' });
   run.floors = 3;
   run.combat.maxEnergy = 4;
   // A full crowd: every cover shows three foes, whatever the row rolled.
