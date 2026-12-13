@@ -216,16 +216,8 @@ export function stageShot(name, seed) {
     : null;
   if (amount) floatOn(run, run.combat.foes[0], amount, 'hit');
   if (run.combat.foes[1]) floatOn(run, run.combat.foes[1], 5, 'block');
-  // The fork: priced once at the offer (from the hp this fight leaves), then settled by taking
-  // both GRAFT cards. The reward object goes back so the frame keeps the frozen prices, the
-  // TAKEN rows and the struck COMPOST future while the fight stays on screen.
-  run.hp = Math.max(1, run.combat.player.hp);
-  run.offerRewards('elite');
-  const fork = run.reward;
-  run.takeReward(0);
-  run.takeReward(1);
-  run.reward = fork;
-  run.screen = 'reward';
+  // A full hand for the live turn: draw up to five after the plays.
+  run.drawCards(5 - run.combat.hand.length);
   const app = baseApp(run);
   app.mode = 'cover';
   if (name === 'guide') app.overlay = 'guide';
