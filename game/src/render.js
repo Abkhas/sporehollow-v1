@@ -993,25 +993,33 @@ function cardPreview(run, card, foeIndex) {
 const chipHover = [];
 const intentHover = [];
 
-function drawStatusChips(ctx, c, x, y, max = 6) {
+function drawStatusChips(ctx, c, x, y, max = 6, width = Infinity) {
   const present = Object.keys(STATUS).filter((key) => (c.status[key] ?? 0) > 0);
   let xx = x;
+  let drawn = 0;
   for (const key of present.slice(0, max)) {
     const n = c.status[key];
     const color = STATUS[key].color;
-    roundRect(ctx, xx, y, 34, 15, 7);
+    // The full name, not a three-letter stub: the chip is as wide as its name needs.
+    ctx.font = `8px ${FONT.ui}`;
+    const label = STATUS[key].name;
+    const chipW = Math.max(34, ctx.measureText(label).width + 18);
+    // Past the edge the chip does not fit: the rest go into the +N chip, not off the panel.
+    if (xx + chipW > x + width) break;
+    drawn += 1;
+    roundRect(ctx, xx, y, chipW, 15, 7);
     ctx.fillStyle = 'rgba(8,11,7,0.85)';
     ctx.fill();
     ctx.strokeStyle = color;
     ctx.lineWidth = 1;
     ctx.stroke();
-    text(ctx, STATUS[key].name.slice(0, 3), xx + 4, y + 11, 8, color, 'left', 'bold');
-    text(ctx, String(n), xx + 30, y + 11, 8, COLORS.ink, 'right', 'bold');
-    if (pointer.x >= xx && pointer.x <= xx + 34 && pointer.y >= y && pointer.y <= y + 15) chipHover.push({ key, n });
-    xx += 37;
+    text(ctx, label, xx + 4, y + 11, 8, color, 'left', 'bold');
+    text(ctx, String(n), xx + chipW - 4, y + 11, 8, COLORS.ink, 'right', 'bold');
+    if (pointer.x >= xx && pointer.x <= xx + chipW && pointer.y >= y && pointer.y <= y + 15) chipHover.push({ key, n });
+    xx += chipW + 3;
   }
   // Anything past the cap is still counted, not dropped: a +N chip lists the rest on hover.
-  const hidden = present.slice(max).map((key) => ({ key, n: c.status[key] }));
+  const hidden = present.slice(drawn).map((key) => ({ key, n: c.status[key] }));
   if (hidden.length) {
     roundRect(ctx, xx, y, 28, 15, 7);
     ctx.fillStyle = 'rgba(8,11,7,0.85)';
@@ -1130,7 +1138,7 @@ function drawFoe(ctx, foe, x, y, w, h, opts = {}) {
     ctx.fill();
     text(ctx, String(foe.block), barX - 12, barY + 10, 10, '#07120e', 'center', 'bold');
   }
-  drawStatusChips(ctx, foe, barX, barY - 20, 4);
+  drawStatusChips(ctx, foe, barX, barY - 20, 4, w - 12);
   // A dead foe keeps no intent: its next move never comes.
   if (alive && !foe.dead) drawIntent(ctx, foe, opts.player, cx, y - 26, opts.rotDouble, opts.sporeBonus ?? 0);
   ctx.restore();
@@ -1161,7 +1169,8 @@ function drawPlayer(ctx, player, x, y, w, h, energy, maxEnergy) {
   ctx.stroke();
   text(ctx, `${energy}/${maxEnergy}`, x + w - 30, y + h - 102, 16, COLORS.gold, 'center', 'bold');
   text(ctx, 'SAP', x + w - 30, y + h - 74, 9, COLORS.dim, 'center', 'bold');
-  drawStatusChips(ctx, player, x + 4, y + h - 40, 5);
+  // The player's tray may run wider than the fighter: the lane to its right is empty.
+  drawStatusChips(ctx, player, x + 4, y + h - 40, 5, 260);
   if (player.block > 0) {
     ctx.beginPath();
     ctx.arc(x + w - 6, y + h - 30, 13, 0, Math.PI * 2);
