@@ -157,5 +157,10 @@ export function stageShot(name, seed) {
   const app = baseApp(run);
   app.proof = true;
   if (name === 'guide') app.overlay = 'guide';
+  // The deck overlay with a mid-run deck, to check it shows every card.
+  if (name === 'deck') {
+    for (const def of CARDS.filter((c) => c.rarity !== 'T').slice(0, 34)) addCard(run, def.name);
+    app.overlay = 'deck';
+  }
   return app;
 }

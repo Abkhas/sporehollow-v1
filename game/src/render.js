@@ -1915,16 +1915,30 @@ function drawDeckOverlay(ctx, run) {
   ctx.fillRect(0, 66, W, H - 66);
   panel(ctx, 80, 100, W - 160, H - 180, COLORS.peat, COLORS.line);
   text(ctx, `YOUR DECK (${run.deck.length})`, 110, 136, 18, COLORS.lime, 'left', 'bold', FONT.display);
-  const cols = 7;
+  // Same fit as the select screen: a 40+ card deck must not lose its tail.
+  const areaW = W - 240;
+  const areaH = H - 160 - 160;
+  const n = run.deck.length;
+  let scale = 0.55;
+  let stepX = CARD_W * scale + 13;
+  let stepY = CARD_H * scale + 12;
+  let cols = 1;
+  for (;;) {
+    cols = Math.max(1, Math.floor((areaW - CARD_W * scale) / stepX) + 1);
+    if (Math.ceil(n / cols) * stepY <= areaH || scale <= 0.3) break;
+    scale = Math.max(0.3, scale - 0.02);
+    stepX = CARD_W * scale + 13;
+    stepY = CARD_H * scale + 12;
+  }
+  const startX = (W - ((cols - 1) * stepX + CARD_W * scale)) / 2;
   run.deck.forEach((card, i) => {
     const col = i % cols;
     const row = Math.floor(i / cols);
-    const x = 120 + col * 148;
-    const y = 160 + row * 132;
-    if (y > H - 160) return;
+    const x = startX + col * stepX;
+    const y = 160 + row * stepY;
     ctx.save();
     ctx.translate(x, y);
-    ctx.scale(0.55, 0.55);
+    ctx.scale(scale, scale);
     drawCard(ctx, card, 0, 0, CARD_W, CARD_H);
     ctx.restore();
   });
