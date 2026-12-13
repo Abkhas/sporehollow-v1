@@ -110,6 +110,10 @@ function handlePointer(click) {
       app.overlay = app.overlay === 'guide' ? null : 'guide';
       return;
     }
+    if (hit.kind === 'ledger') {
+      app.overlay = app.overlay === 'ledger' ? null : 'ledger';
+      return;
+    }
   }
   if (run.screen === 'reward' && hit.kind === 'rewardCard') {
     run.takeReward(hit.index);
@@ -206,6 +210,8 @@ window.addEventListener('keydown', (event) => {
       app.overlay = app.overlay === 'deck' ? null : 'deck';
     } else if (event.key === 'f') {
       app.overlay = app.overlay === 'guide' ? null : 'guide';
+    } else if (event.key === 'l') {
+      app.overlay = app.overlay === 'ledger' ? null : 'ledger';
     }
   }
   if ((run.screen === 'gameover' || run.screen === 'victory') && event.key === 'Enter') newRun(app.seed + 1);

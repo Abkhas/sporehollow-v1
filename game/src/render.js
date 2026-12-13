@@ -1074,30 +1074,42 @@ function drawIntent(ctx, foe, player, x, y, rotDouble = false, sporeBonus = 0) {
   // Hovering the pill explains its number with the same terms the fight uses.
   const px = x - width / 2;
   if (pointer.x >= px && pointer.x <= px + width && pointer.y >= y && pointer.y <= y + 20) {
-    const math = [];
-    if (sporeKills && move.dmg) math.push(`SPO ${foe.status.spore}${sporeBonus ? ` + ${sporeBonus}` : ''} = ${sporeTick} kills first: the move never lands`);
-    if (dmg > 0) {
-      const hits = move.hits ?? 1;
-      const one = computeDamage(foe, player, moveHit(foe, move.dmg));
-      const terms = [`${move.dmg} base`];
-      if (foe.buff) terms.push(`+ ${foe.buff} RAGE`);
-      if (foe.status.sap) terms.push(`- ${Math.min(foe.status.sap, 4)} SAP`);
-      if (foe.status.bloom) terms.push(`+ ${foe.status.bloom} BLOOM`);
-      if (foe.status.wither) terms.push(`x WITHER ${Math.max(0.25, 1 - 0.25 * Math.min(4, foe.status.wither))}`);
-      // ROT on the player raises what the player takes: 1.5, never 2 (Rot Conduit is yours).
-      if (player.status.rot) terms.push('x ROT 1.5');
-      const total = one * hits;
-      const shell = Math.min(player.block, total);
-      // THORNS answers every hit, absorbed or not.
-      const through = total - shell;
-      const thorns = player.status.thorns ? hits * player.status.thorns : 0;
-      math.push(`${terms.join(' ')} = ${one}${hits > 1 ? ` x ${hits} hits = ${total}` : ''}${shell ? `, ${shell} eaten by SHELL` : ''}${through ? `, ${through} to hp` : ''}${thorns ? `, ${thorns} THORNS back` : ''}`);
-    }
-    // The spores are the player's, so the tick carries the player's BLOOM and the foe's ROT:
-    // the foe's own BLOOM never raises the damage it takes from SPORE.
-    if (foe.status.spore > 0) math.push(`SPO ${foe.status.spore}${sporeBonus ? ` + ${sporeBonus}` : ''}${player.status.bloom ? ` + ${player.status.bloom} BLOOM` : ''}${player.status.wither ? ` x WITHER ${Math.max(0.25, 1 - 0.25 * Math.min(4, player.status.wither))}` : ''}${foe.status.rot ? ` x ROT ${rotDouble ? 2 : 1.5}` : ''} = ${computeDamage(player, foe, foe.status.spore + sporeBonus, { rotDouble })}`);
+    const math = intentMath(foe, player, { rotDouble, sporeBonus });
     if (math.length) intentHover.push({ text: math.join('  ·  ') });
   }
+}
+
+// The exact terms behind a foe's pill, line by line: the pill's hover and the math ledger
+// read the same list, so neither can drift from the other.
+function intentMath(foe, player, { rotDouble = false, sporeBonus = 0 } = {}) {
+  const move = foe.intent;
+  if (!move) return [];
+  const math = [];
+  const dmg = intentDamage(foe, player, { rotDouble, sporeBonus });
+  const sporeTick = foe.status.spore > 0 ? computeDamage(player, foe, foe.status.spore + sporeBonus, { rotDouble }) : 0;
+  const sporeKills = sporeTick > 0 && sporeTick >= foe.hp;
+  if (sporeKills && move.dmg) math.push(`SPO ${foe.status.spore}${sporeBonus ? ` + ${sporeBonus}` : ''} = ${sporeTick} kills first: the move never lands`);
+  if (dmg > 0) {
+    const hits = move.hits ?? 1;
+    const one = computeDamage(foe, player, moveHit(foe, move.dmg));
+    const terms = [`${move.dmg} base`];
+    if (foe.buff) terms.push(`+ ${foe.buff} RAGE`);
+    if (foe.status.sap) terms.push(`- ${Math.min(foe.status.sap, 4)} SAP`);
+    if (foe.status.bloom) terms.push(`+ ${foe.status.bloom} BLOOM`);
+    if (foe.status.wither) terms.push(`x WITHER ${Math.max(0.25, 1 - 0.25 * Math.min(4, foe.status.wither))}`);
+    // ROT on the player raises what the player takes: 1.5, never 2 (Rot Conduit is yours).
+    if (player.status.rot) terms.push('x ROT 1.5');
+    const total = one * hits;
+    const shell = Math.min(player.block, total);
+    // THORNS answers every hit, absorbed or not.
+    const through = total - shell;
+    const thorns = player.status.thorns ? hits * player.status.thorns : 0;
+    math.push(`${terms.join(' ')} = ${one}${hits > 1 ? ` x ${hits} hits = ${total}` : ''}${shell ? `, ${shell} eaten by SHELL` : ''}${through ? `, ${through} to hp` : ''}${thorns ? `, ${thorns} THORNS back` : ''}`);
+  }
+  // The spores are the player's, so the tick carries the player's BLOOM and the foe's ROT:
+  // the foe's own BLOOM never raises the damage it takes from SPORE.
+  if (foe.status.spore > 0) math.push(`SPO ${foe.status.spore}${sporeBonus ? ` + ${sporeBonus}` : ''}${player.status.bloom ? ` + ${player.status.bloom} BLOOM` : ''}${player.status.wither ? ` x WITHER ${Math.max(0.25, 1 - 0.25 * Math.min(4, player.status.wither))}` : ''}${foe.status.rot ? ` x ROT ${rotDouble ? 2 : 1.5}` : ''} = ${computeDamage(player, foe, foe.status.spore + sporeBonus, { rotDouble })}`);
+  return math;
 }
 
 function drawFoe(ctx, foe, x, y, w, h, opts = {}) {
@@ -1622,6 +1634,17 @@ function drawCombat(ctx, run, app, hitboxes, t) {
   ctx.stroke();
   text(ctx, 'FIELD GUIDE (F)', gx + 75, gy + 16, 9, hoveredGuide ? COLORS.lime : COLORS.dim, 'center', 'bold');
   hitboxes.push({ kind: 'guide', x: gx, y: gy, w: 150, h: 24 });
+  // Math ledger toggle, right under the guide: every term of this turn, as a receipt.
+  const ly2 = gy + 30;
+  const hoveredLedger = pointer.x >= gx && pointer.x <= gx + 150 && pointer.y >= ly2 && pointer.y <= ly2 + 24;
+  roundRect(ctx, gx, ly2, 150, 24, 8);
+  ctx.fillStyle = hoveredLedger ? COLORS.panel3 : 'rgba(10,14,9,0.85)';
+  ctx.fill();
+  ctx.strokeStyle = COLORS.line2;
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  text(ctx, 'MATH LEDGER (L)', gx + 75, ly2 + 16, 9, hoveredLedger ? COLORS.lime : COLORS.dim, 'center', 'bold');
+  hitboxes.push({ kind: 'ledger', x: gx, y: ly2, w: 150, h: 24 });
   // Turn counter and hint.
   text(ctx, `TURN ${combat.turn}`, 410, 458, 11, COLORS.faint, 'left', 'bold');
   const intent = intentHover[intentHover.length - 1];
@@ -1691,6 +1714,7 @@ function drawCombat(ctx, run, app, hitboxes, t) {
   else text(ctx, 'Hover a chip for what it does. F: field guide.', 470, 458, 10, COLORS.faint);
   if (app.overlay === 'deck') drawDeckOverlay(ctx, run);
   if (app.overlay === 'guide') drawGuideOverlay(ctx);
+  if (app.overlay === 'ledger') drawLedgerOverlay(ctx, run);
   // An open overlay takes the next click, so it closes instead of playing a card under it.
   if (app.overlay) hitboxes.push({ kind: 'overlay', x: 0, y: 0, w: W, h: H });
   if (app.proof) drawProof(ctx, 74);
@@ -2024,6 +2048,43 @@ function drawGuideOverlay(ctx) {
   text(ctx, 'EXACT MATH: damage = (base + RAGE - SAP) + BLOOM, x WITHER, x ROT, rounded once at the end.', 156, H - 156, 10.5, COLORS.dim);
   text(ctx, 'SPORE ticks when the foe acts and carries your BLOOM; ROT makes every tick and hit bigger.', 156, H - 138, 10.5, COLORS.faint);
   text(ctx, 'Click anywhere or press F to close.', W / 2, H - 110, 12, COLORS.dim, 'center');
+}
+
+// The math ledger: the exact terms of every number this turn will use, as a receipt. It reads
+// the same intentMath the pill hover reads, plus the same spore tick the fight resolves.
+function drawLedgerOverlay(ctx, run) {
+  const combat = run.combat;
+  const player = combat.player;
+  const rotDouble = run.hasRelic('Rot Conduit');
+  const sporeBonus = run.hasRelic('Spore Prism') ? 1 : 0;
+  ctx.fillStyle = 'rgba(5,8,5,0.86)';
+  ctx.fillRect(0, 66, W, H - 66);
+  panel(ctx, 120, 96, W - 240, H - 180, COLORS.peat, COLORS.line);
+  text(ctx, 'MATH LEDGER', 150, 132, 18, COLORS.lime, 'left', 'bold', FONT.display);
+  text(ctx, `Turn ${combat.turn} · every term is the one the fight uses, rounded once at the end.`, 150, 152, 11, COLORS.dim);
+  let y = 184;
+  const line = (label, value, color = COLORS.dim) => {
+    text(ctx, label, 156, y, 11, color, 'left', 'bold');
+    wrap(ctx, value, 320, y, 800, 10.5, COLORS.ink, 13, FONT.ui, 2);
+    y += 26;
+  };
+  // The fighter line first: everything below is read against these numbers.
+  const pStatus = Object.keys(STATUS).filter((k) => (player.status[k] ?? 0) > 0).map((k) => `${STATUS[k].name} ${player.status[k]}`).join(' · ');
+  line('THE HOLLOW ONE', `hp ${player.hp}/${player.maxHp} · SHELL ${player.block} · SAP ${combat.energy}/${combat.maxEnergy} · hand ${combat.hand.length} · draw ${combat.drawPile.length} · discard ${combat.discardPile.length}${pStatus ? ` · ${pStatus}` : ''}`, COLORS.lime);
+  for (const foe of combat.foes) {
+    if (foe.dead || foe.hp <= 0) continue;
+    const tick = foe.status.spore > 0 ? computeDamage(player, foe, foe.status.spore + sporeBonus, { rotDouble }) : 0;
+    line(foe.name, `hp ${foe.hp}/${foe.maxHp}${tick ? ` · SPO ${foe.status.spore}${sporeBonus ? ` + ${sporeBonus}` : ''} ticks ${tick}${tick >= foe.hp ? ' (kills before it acts)' : ''}` : ''} · intent: ${intentMath(foe, player, { rotDouble, sporeBonus }).join('  ·  ') || 'no move'}`, COLORS.chitin);
+  }
+  // INCOMING, exactly as the badge counts it: every hit, then the player's SHELL.
+  const incoming = run.incomingDamage();
+  const shell = Math.min(player.block, incoming);
+  line('INCOMING', `${incoming} total · SHELL ${player.block} eats ${shell} · ${incoming - shell} to hp`, incoming - shell > 0 ? COLORS.blood : COLORS.lime);
+  // Every card in hand, with its own line of rules, so the ledger and the card face agree.
+  for (const card of combat.hand) {
+    line(card.def.name, `${card.def.text} · cost ${card.def.cost}`, COLORS.gold);
+  }
+  text(ctx, 'Click anywhere or press L to close.', W / 2, H - 110, 12, COLORS.dim, 'center');
 }
 
 // The proof strip: live counts read from the same data the game plays with.
