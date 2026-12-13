@@ -1185,11 +1185,13 @@ function drawPlayer(ctx, player, x, y, w, h, energy, maxEnergy) {
   // The player's tray may run wider than the fighter: the lane to its right is empty.
   drawStatusChips(ctx, player, x + 4, y + h - 40, 5, 260);
   if (player.block > 0) {
+    // SHELL sits beside the energy orb, not on the status tray: a chip is never covered.
     ctx.beginPath();
-    ctx.arc(x + w - 6, y + h - 30, 13, 0, Math.PI * 2);
+    ctx.arc(x + w - 70, y + h - 108, 13, 0, Math.PI * 2);
     ctx.fillStyle = COLORS.chitin;
     ctx.fill();
-    text(ctx, String(player.block), x + w - 6, y + h - 25, 11, '#07120e', 'center', 'bold');
+    text(ctx, String(player.block), x + w - 70, y + h - 103, 11, '#07120e', 'center', 'bold');
+    text(ctx, 'SHELL', x + w - 70, y + h - 82, 7, COLORS.chitin, 'center', 'bold');
   }
 }
 
@@ -1462,21 +1464,35 @@ function drawHud(ctx, run) {
   text(ctx, '⌂', 590, 39, 19, COLORS.chitin, 'center');
   text(ctx, String(run.deck.length), 610, 30, 15, COLORS.ink, 'left', 'bold');
   text(ctx, 'DECK', 610, 46, 8, COLORS.faint, 'left', 'bold');
-  // relics
-  text(ctx, 'RELICS', 680, 24, 8, COLORS.faint, 'left', 'bold');
-  for (let i = 0; i < Math.min(12, run.relics.length); i += 1) {
+  // relics: named chips, wrapped over two rows, so the tray says what you carry and not just
+  // that you carry something. A relic past the two rows folds into a +N chip.
+  text(ctx, 'RELICS', 680, 18, 8, COLORS.faint, 'left', 'bold');
+  ctx.font = `bold 8px ${FONT.ui}`;
+  let rx = 680;
+  let ry = 25;
+  let shown = 0;
+  for (let i = 0; i < run.relics.length; i += 1) {
     const relic = RELICS.find((r) => r.name === run.relics[i]);
-    const x = 682 + i * 27;
-    ctx.beginPath();
-    ctx.arc(x + 8, 41, 10, 0, Math.PI * 2);
+    const name = relic ? relic.name : run.relics[i];
+    const chipW = ctx.measureText(name.toUpperCase()).width + 26;
+    if (rx + chipW > 1180) {
+      rx = 680;
+      ry += 18;
+    }
+    if (ry > 43) break;
+    roundRect(ctx, rx, ry, chipW, 15, 7);
     ctx.fillStyle = COLORS.panel3;
     ctx.fill();
     ctx.strokeStyle = COLORS.line2;
+    ctx.lineWidth = 1;
     ctx.stroke();
-    drawRelicArt(ctx, relic ? relic.art : 'cap', x + 8, 41, 14, COLORS.gold);
-    if (pointer.x >= x && pointer.x <= x + 16 && pointer.y >= 31 && pointer.y <= 51 && relic) relicHover.push(relic);
+    drawRelicArt(ctx, relic ? relic.art : 'cap', rx + 8, ry + 7, 10, COLORS.gold);
+    text(ctx, name.toUpperCase(), rx + 17, ry + 11, 8, COLORS.gold, 'left', 'bold');
+    if (pointer.x >= rx && pointer.x <= rx + chipW && pointer.y >= ry && pointer.y <= ry + 15 && relic) relicHover.push(relic);
+    rx += chipW + 4;
+    shown += 1;
   }
-  if (run.relics.length > 12) text(ctx, `+${run.relics.length - 12}`, 682 + 12 * 27, 45, 10, COLORS.dim);
+  if (run.relics.length > shown) text(ctx, `+${run.relics.length - shown}`, rx, ry + 11, 8, COLORS.dim, 'left', 'bold');
   // floor + seed
   text(ctx, `FLOOR ${run.floors}`, W - 26, 28, 13, COLORS.ink, 'right', 'bold');
   text(ctx, `SEED ${run.seed}`, W - 26, 46, 10, COLORS.faint, 'right', 'normal', FONT.mono);
@@ -1499,14 +1515,92 @@ function drawHud(ctx, run) {
   }
 }
 
+// The plan strip under the fight: the incoming hit split into SHELL and HP, the spore chain
+// and its payoff, the price of the GRAFT/COMPOST fork waiting after the fight, and the road
+// still ahead. Every number comes from the same helpers the fight resolves with.
+function drawPlanStrip(ctx, run) {
+  const combat = run.combat;
+  const player = combat.player;
+  const living = combat.foes.filter((f) => !f.dead);
+  const incoming = run.incomingDamage();
+  const shell = Math.min(player.block, incoming);
+  const toHp = incoming - shell;
+  // The fork's COMPOST heal is the one offerRewards pays, dew included; the prices are
+  // what this fight can change right now.
+  const heal = (combat.isElite ? 12 : 6) + (run.hasRelic('Dew Drop') ? 2 : 0);
+  const canPrune = run.deck.length > 5;
+  const seeded = living.filter((f) => f.status.spore > 0);
+  const carried = seeded.reduce((sum, f) => sum + Math.ceil(f.status.spore / 2), 0);
+  const row = run.current ? run.current.row : Math.max(0, run.floors - 1);
+
+  roundRect(ctx, 40, 466, 1000, 34, 8);
+  ctx.fillStyle = 'rgba(8,12,7,0.9)';
+  ctx.fill();
+  ctx.strokeStyle = COLORS.line2;
+  ctx.lineWidth = 1;
+  ctx.stroke();
+
+  // Write a run of text and return where the next run starts, so a line can mix colours
+  // and still read as one sentence.
+  const seg = (s, color, size, x, y, weight = 'bold', font = FONT.mono) => {
+    text(ctx, s, x, y, size, color, 'left', weight, font);
+    ctx.font = `${weight} ${size}px ${font}`;
+    return x + ctx.measureText(s).width;
+  };
+
+  // PLAN: damage in = SHELL + HP, the same split the INCOMING badge promises.
+  text(ctx, 'PLAN', 52, 478, 8, COLORS.faint, 'left', 'bold');
+  let px = seg(`${incoming} IN = `, COLORS.ink, 13, 52, 493);
+  px = seg(`${shell} SHELL`, COLORS.chitin, 13, px, 493);
+  px = seg(' + ', COLORS.dim, 13, px, 493);
+  seg(`${toHp} HP`, toHp > 0 ? COLORS.blood : COLORS.lime, 13, px, 493);
+
+  // CHAIN: how many foes carry SPORE, and what their deaths hand on.
+  text(ctx, 'SPORE CHAIN', 300, 478, 8, COLORS.faint, 'left', 'bold');
+  let cx = seg(`${seeded.length} SEEDED`, seeded.length ? COLORS.spore : COLORS.dim, 12, 300, 493);
+  seg(` · KILLS CARRY +${carried}`, COLORS.dim, 10, cx, 493);
+
+  // FORK: what each branch of the reward pays, and what it costs.
+  text(ctx, 'FORK AFTER', 520, 478, 8, COLORS.faint, 'left', 'bold');
+  let fx = seg('GRAFT +1 CARD', COLORS.spore, 11, 520, 493);
+  fx = seg('  /  ', COLORS.dim, 11, fx, 493);
+  fx = seg(`COMPOST +${heal} HP`, COLORS.rot, 11, fx, 493);
+  seg(canPrune ? ' OR -1 CARD' : ' (DECK TOO SMALL TO PRUNE)', canPrune ? COLORS.rot : COLORS.faint, 9, fx, 493);
+
+  // ROAD: the seven rows, current lit, ROTMOTHER at the end, the row named inline.
+  const roadX = 810;
+  let rx = seg('ROAD ', COLORS.faint, 8, roadX, 478, 'bold', FONT.ui);
+  rx = seg(ROWS[row] ?? '', COLORS.lime, 8, rx, 478, 'bold', FONT.ui);
+  seg(' → HEART', COLORS.blood, 8, rx, 478, 'bold', FONT.ui);
+  for (let i = 0; i < MAP_ROWS; i += 1) {
+    const x = roadX + 6 + i * 25;
+    const boss = i === MAP_ROWS - 1;
+    ctx.beginPath();
+    ctx.arc(x, 493, boss ? 5 : 4, 0, Math.PI * 2);
+    ctx.fillStyle = i === row ? COLORS.lime : i < row ? COLORS.lime2 : boss ? 'rgba(255,93,93,0.55)' : 'rgba(120,150,80,0.22)';
+    ctx.fill();
+    if (i === row) {
+      ctx.strokeStyle = COLORS.lime;
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    }
+  }
+}
+
 function drawCombat(ctx, run, app, hitboxes, t) {
   const combat = run.combat;
   const player = combat.player;
   const foes = combat.foes;
-  // Background: a row of giant faint caps, a floor shadow and drifting spores.
+  // Background: a row of giant faint caps, a lit middle, a floor shadow and drifting spores.
   for (let i = 0; i < 9; i += 1) {
-    drawCap(ctx, 40 + i * 150, 190 + ((i * 3) % 5) * 30, 1.7 + (i % 3) * 0.4, 'rgba(74,100,48,0.22)');
+    drawCap(ctx, 40 + i * 150, 190 + ((i * 3) % 5) * 30, 1.7 + (i % 3) * 0.4, 'rgba(96,128,60,0.3)');
   }
+  // A soft glow where the fight happens, so the arena reads as lit, not just dark.
+  const glow = ctx.createRadialGradient(640, 300, 40, 640, 300, 520);
+  glow.addColorStop(0, 'rgba(150,200,90,0.1)');
+  glow.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = glow;
+  ctx.fillRect(0, 66, W, 400);
   const floorGrad = ctx.createLinearGradient(0, 372, 0, 440);
   floorGrad.addColorStop(0, 'rgba(0,0,0,0)');
   floorGrad.addColorStop(1, 'rgba(0,0,0,0.6)');
@@ -1515,7 +1609,7 @@ function drawCombat(ctx, run, app, hitboxes, t) {
   for (let i = 0; i < 26; i += 1) {
     ctx.beginPath();
     ctx.arc((i * 197 + 40) % W, 92 + ((i * 83) % 290), 1 + (i % 3) * 0.7, 0, Math.PI * 2);
-    ctx.fillStyle = `rgba(160,200,90,${0.04 + (i % 4) * 0.03})`;
+    ctx.fillStyle = `rgba(180,220,110,${0.06 + (i % 4) * 0.035})`;
     ctx.fill();
   }
   drawHud(ctx, run);
@@ -1648,6 +1742,8 @@ function drawCombat(ctx, run, app, hitboxes, t) {
   hitboxes.push({ kind: 'ledger', x: gx, y: ly2, w: 150, h: 24 });
   // Turn counter and hint.
   text(ctx, `TURN ${combat.turn}`, 410, 458, 11, COLORS.faint, 'left', 'bold');
+  // The plan strip takes the line under the piles: split, chain, fork price, road.
+  drawPlanStrip(ctx, run);
   const intent = intentHover[intentHover.length - 1];
   const chip = chipHover[chipHover.length - 1];
   if (intent) {
@@ -1925,7 +2021,8 @@ function drawEnd(ctx, run, hitboxes, victory) {
   }
   // Run sheet: each stat in its own cell, so the eye can scan it.
   const stats = [
-    ['FLOOR', `${run.floors} / ${MAP_ROWS}`],
+    // floors counts rooms visited; the map has MAP_ROWS rows, and the run ends in the last one.
+    ['FLOOR', `${Math.min(run.floors, MAP_ROWS)} / ${MAP_ROWS}`],
     ['CARDS PLAYED', String(run.stats.cardsPlayed)],
     ['FIGHTS', String(run.stats.fights)],
     ['DECK', String(run.deck.length)],
