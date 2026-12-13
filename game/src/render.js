@@ -1538,7 +1538,7 @@ function drawPlanStrip(ctx, run) {
   // screen pays from: the strip and the frame cannot disagree.
   const prices = run.priceFork();
   const seeded = living.filter((f) => f.status.spore > 0);
-  const carried = seeded.reduce((sum, f) => sum + Math.ceil(f.status.spore / 2), 0);
+  const carried = run.chainCarry();
   // Where the run stands: the current room, else the last floor reached. A staged reward
   // screen has no room yet, so it falls back to floors rather than claiming row 0.
   const row = run.current ? run.current.row : run.floors > 0 ? Math.min(MAP_ROWS - 1, run.floors - 1) : -1;
@@ -2451,6 +2451,231 @@ function drawCodex(ctx, run, hitboxes) {
   text(ctx, 'TAB switches pages · ←/→ turns the page · ESC returns', 80, H - 64, 10, COLORS.faint, 'left');
 }
 
+// The cover: the whole loop in one frame. A real mid-run elite fight sits beside the priced
+// fork it leads to (settled, so one branch is taken and the other's future is struck), the
+// chain payoff, the road to the heart, the win, and the true spec counts. Every number is
+// read from the run and the data, never typed in by hand.
+function drawCover(ctx, app, hitboxes) {
+  const run = app.run;
+  const combat = run.combat;
+  const player = combat.player;
+  const foes = combat.foes;
+  const reward = run.reward;
+  const prices = reward?.prices ?? run.priceFork();
+  const ghost = prices.ghost;
+  const path = run.forkPath();
+  const takenGraft = path === 'graft';
+  const decision = run.forkDecision(reward?.picked);
+  const seeded = foes.filter((f) => !f.dead && f.status.spore > 0);
+  const sporeSum = seeded.reduce((sum, f) => sum + f.status.spore, 0);
+  const carry = run.chainCarry();
+  const incoming = run.incomingDamage();
+  const shell = Math.min(player.block, incoming);
+  const toHp = incoming - shell;
+  const row = run.current ? run.current.row : Math.max(0, Math.min(MAP_ROWS - 1, run.floors - 1));
+
+  drawHud(ctx, run);
+
+  // ---- the fight: the room the fork comes after ----
+  for (let i = 0; i < 7; i += 1) drawCap(ctx, 40 + i * 110, 200 + ((i * 3) % 4) * 26, 1.5 + (i % 3) * 0.3, 'rgba(96,128,60,0.24)');
+  const glow = ctx.createRadialGradient(370, 215, 30, 370, 215, 430);
+  glow.addColorStop(0, 'rgba(150,200,90,0.10)');
+  glow.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = glow;
+  ctx.fillRect(0, 66, 760, 250);
+  drawPlayer(ctx, player, 24, 92, 150, 190, combat.energy, combat.maxEnergy);
+  foes.forEach((foe, i) => drawFoe(ctx, foe, 196 + i * 190, 100, 170, 200, { player, t: 0 }));
+
+  // ---- the chain and the hit it leaves, on one line under the fight ----
+  const seg = (s, color, size, x, y, weight = 'bold', font = FONT.mono) => {
+    text(ctx, s, x, y, size, color, 'left', weight, font);
+    ctx.font = `${weight} ${size}px ${font}`;
+    return x + ctx.measureText(s).width;
+  };
+  text(ctx, 'SPORE CHAIN', 26, 330, 8, COLORS.faint, 'left', 'bold');
+  let sx = seg(`${seeded.length} SEEDED`, seeded.length ? COLORS.spore : COLORS.dim, 12, 120, 330);
+  sx = seg(` · SPORE ${seeded.map((f) => f.status.spore).join('+')} = ${sporeSum}`, COLORS.ink, 11, sx, 330);
+  seg(` · KILLS CARRY +${carry}`, COLORS.lime, 11, sx, 330);
+  text(ctx, `INCOMING ${incoming} = ${shell} SHELL + ${toHp} HP`, 748, 330, 11, toHp > 0 ? COLORS.blood : COLORS.chitin, 'right', 'bold', FONT.mono);
+
+  // ---- the loop: fight → chain → fork → heart → win, each stage with its exact number ----
+  panel(ctx, 764, 74, 492, 238, COLORS.peat, COLORS.line2);
+  text(ctx, 'THE LOOP', 780, 96, 15, COLORS.lime, 'left', 'bold', FONT.display);
+  text(ctx, 'ONE FRAME, EVERY STAGE', 1240, 96, 8, COLORS.faint, 'right', 'bold');
+  const stages = [
+    ['FIGHT', `${foes.length} FOES · ${incoming} IN = ${shell} SHELL + ${toHp} HP`, COLORS.blood],
+    ['CHAIN', `${seeded.length} SEEDED → KILLS CARRY +${carry}`, COLORS.spore],
+    ['FORK', `GRAFT ${prices.graft.deck}D ${prices.graft.hp}HP / COMPOST ${prices.compost.deck}D ${prices.compost.hp}HP`, COLORS.rot],
+    ['HEART', `ROTMOTHER ${prices.boss} HP`, COLORS.blood],
+    ['WIN', 'RUN WON', COLORS.lime],
+  ];
+  stages.forEach(([label, value, color], i) => {
+    const y = 118 + i * 30;
+    if (i < stages.length - 1) {
+      ctx.fillStyle = 'rgba(120,160,80,0.35)';
+      ctx.fillRect(786, y + 8, 1, 22);
+    }
+    ctx.beginPath();
+    ctx.arc(786, y + 4, 3.5, 0, Math.PI * 2);
+    ctx.fillStyle = color;
+    ctx.fill();
+    text(ctx, label, 800, y + 8, 10, color, 'left', 'bold');
+    if (label === 'WIN') {
+      roundRect(ctx, 856, y - 6, 112, 20, 10);
+      ctx.fillStyle = 'rgba(184,240,90,0.14)';
+      ctx.fill();
+      ctx.strokeStyle = COLORS.lime;
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      text(ctx, '✦ RUN WON ✦', 912, y + 8, 10, COLORS.lime, 'center', 'bold', FONT.display);
+    } else {
+      text(ctx, value, 856, y + 8, 10, COLORS.ink, 'left', 'normal', FONT.mono);
+    }
+  });
+  // The road to the heart, as the same seven rows the map builds, current row lit.
+  text(ctx, 'ROAD', 780, 278, 8, COLORS.faint, 'left', 'bold');
+  if (row >= 0) text(ctx, ROWS[row] ?? '', 812, 278, 8, COLORS.lime, 'left', 'bold');
+  for (let i = 0; i < MAP_ROWS; i += 1) {
+    const x = 884 + i * 42;
+    const boss = i === MAP_ROWS - 1;
+    ctx.beginPath();
+    ctx.arc(x, 275, boss ? 5 : 4, 0, Math.PI * 2);
+    ctx.fillStyle = i === row ? COLORS.lime : i < row ? COLORS.lime2 : boss ? 'rgba(255,93,93,0.6)' : 'rgba(120,150,80,0.22)';
+    ctx.fill();
+    if (i === row) {
+      ctx.strokeStyle = COLORS.lime;
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    }
+  }
+  text(ctx, '→ HEART', 1184, 278, 8, COLORS.blood, 'left', 'bold');
+  text(ctx, `GHOST ${ghost.name} · HP ${ghost.hp} · DECK ${ghost.deck}`, 780, 298, 9, COLORS.spore, 'left', 'bold', FONT.mono);
+  text(ctx, `MARGIN HP ${run.hp - ghost.hp >= 0 ? '+' : ''}${run.hp - ghost.hp} · DECK ${run.deck.length - ghost.deck >= 0 ? '+' : ''}${run.deck.length - ghost.deck}`, 1240, 298, 9, COLORS.dim, 'right', 'bold', FONT.mono);
+
+  // ---- the fork: both branches priced, one taken, the other's future struck ----
+  const fy = 344;
+  const fh = 256;
+  const gx = 24;
+  const cx = 652;
+  const cw = 604;
+  const strike = (x, y, label, font, align = 'left') => {
+    ctx.font = font;
+    const w = ctx.measureText(label).width;
+    ctx.fillStyle = COLORS.blood;
+    ctx.fillRect(align === 'right' ? x - w : x, y - 4, w, 2);
+  };
+
+  // GRAFT column
+  panel(ctx, gx, fy, cw, fh, 'rgba(255,127,176,0.05)', COLORS.spore);
+  text(ctx, 'GRAFT', gx + 16, fy + 30, 22, COLORS.spore, 'left', 'bold', FONT.display);
+  text(ctx, takenGraft ? 'BOTH TAKEN' : 'TAKE 2', gx + cw - 16, fy + 26, 9, COLORS.lime, 'right', 'bold');
+  text(ctx, `DECK ${prices.player.deck} → ${prices.graft.deck}`, gx + 16, fy + 52, 13, COLORS.spore, 'left', 'bold', FONT.mono);
+  text(ctx, `HEART AT ${prices.graft.hp} HP`, gx + cw - 16, fy + 52, 13, COLORS.spore, 'right', 'bold', FONT.mono);
+  const choices = reward?.cardChoices ?? reward?.cards ?? [];
+  const decided = !!reward?.composted;
+  choices.forEach((card, i) => {
+    const y = fy + 64 + i * 38;
+    const taken = reward?.grafted ? reward.grafted.includes(i) : false;
+    roundRect(ctx, gx + 16, y, cw - 32, 34, 8);
+    ctx.fillStyle = taken ? '#2a2314' : COLORS.panel2;
+    ctx.fill();
+    ctx.strokeStyle = taken ? COLORS.lime : COLORS.line;
+    ctx.lineWidth = taken ? 2 : 1;
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(gx + 36, y + 17, 10, 0, Math.PI * 2);
+    ctx.fillStyle = COLORS.peat;
+    ctx.fill();
+    ctx.strokeStyle = COLORS.gold;
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    text(ctx, String(card.cost), gx + 36, y + 21, 10, COLORS.gold, 'center', 'bold');
+    ctx.save();
+    if (decided && !taken) ctx.globalAlpha = 0.55;
+    text(ctx, card.name, gx + 54, y + 15, 12, COLORS.ink, 'left', 'bold');
+    text(ctx, `${TYPE[card.type].name} · ${RARITY[card.rarity]?.name ?? ''}`, gx + 54, y + 28, 8, COLORS.faint, 'left');
+    ctx.restore();
+    text(ctx, taken ? 'TAKEN' : decided ? 'PASSED' : 'GRAFT', gx + cw - 28, y + 21, 9, taken ? COLORS.lime : decided ? COLORS.faint : COLORS.spore, 'right', 'bold');
+  });
+  text(ctx, decided ? `TAKEN ${reward.grafted.length} OF ${choices.length}${prices.graft.relic ? ' · PLUS ONE ELITE RELIC' : ''}` : `TAKE ${prices.grafts} OF ${choices.length}${prices.graft.relic ? ' · PLUS ONE ELITE RELIC' : ''}`, gx + 16, fy + fh - 12, 9, COLORS.faint, 'left', 'bold');
+
+  // COMPOST column: the other future, kept in frame and struck.
+  panel(ctx, cx, fy, cw, fh, 'rgba(255,154,60,0.04)', COLORS.line2);
+  text(ctx, 'COMPOST', cx + 16, fy + 30, 22, COLORS.rot, 'left', 'bold', FONT.display);
+  text(ctx, takenGraft ? 'DELETED' : 'HEAL OR PRUNE', cx + cw - 16, fy + 26, 9, takenGraft ? COLORS.blood : COLORS.dim, 'right', 'bold');
+  text(ctx, `DECK ${prices.player.deck} → ${prices.compost.deck}`, cx + 16, fy + 52, 13, COLORS.rot, 'left', 'bold', FONT.mono);
+  text(ctx, `HEART AT ${prices.compost.hp} HP`, cx + cw - 16, fy + 52, 13, COLORS.rot, 'right', 'bold', FONT.mono);
+  const option = (y, glyph, label, sub, enabled) => {
+    ctx.save();
+    if (!enabled) ctx.globalAlpha = 0.55;
+    roundRect(ctx, cx + 16, y, cw - 32, 56, 10);
+    ctx.fillStyle = COLORS.panel2;
+    ctx.fill();
+    ctx.strokeStyle = enabled ? COLORS.rot : COLORS.line2;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    text(ctx, glyph, cx + 46, y + 37, 22, COLORS.rot, 'center');
+    text(ctx, label, cx + 200, y + 26, 16, COLORS.ink, 'center', 'bold');
+    text(ctx, sub, cx + 200, y + 44, 9.5, COLORS.faint, 'center');
+    ctx.restore();
+    if (!enabled) strike(cx + 200, y + 24, label, `bold 16px ${FONT.ui}`, 'center');
+  };
+  option(fy + 64, '⚗', `HEAL +${prices.heal} → ${prices.compost.hp} HP`, `the deck stays ${prices.player.deck}`, false);
+  text(ctx, 'OR', cx + cw / 2, fy + 138, 9, COLORS.faint, 'center', 'bold');
+  option(fy + 146, '✂', prices.prune ? `PRUNE ONE → ${prices.prune.deck} DECK` : 'DECK TOO SMALL TO PRUNE', prices.prune ? `hp stays ${prices.prune.hp} · one card gone for good` : 'need more than 5 cards', false);
+  text(ctx, 'AT THE HEART', cx + 16, fy + 222, 8, COLORS.faint, 'left', 'bold');
+  text(ctx, `ROTMOTHER ${prices.boss}`, cx + cw - 16, fy + 222, 9, COLORS.blood, 'right', 'bold', FONT.mono);
+  const heartLine = (y, name, deck, hp, color, dead) => {
+    const label = `${name} → ${deck} DECK · ${hp} HP`;
+    ctx.save();
+    if (dead) ctx.globalAlpha = 0.55;
+    text(ctx, label, cx + 16, y, 11, color, 'left', 'bold', FONT.mono);
+    ctx.restore();
+    if (dead) strike(cx + 16, y, label, `bold 11px ${FONT.mono}`);
+  };
+  heartLine(fy + 238, 'GRAFT', prices.graft.deck, prices.graft.hp, COLORS.spore, !takenGraft);
+  heartLine(fy + 252, 'COMPOST', prices.compost.deck, prices.compost.hp, COLORS.rot, takenGraft);
+
+  // ---- the decision: what was taken, what was deleted ----
+  if (decision) {
+    text(ctx, `TAKEN ${decision.name}${decision.picked ? `: ${decision.picked}` : ''}`, 24, 618, 12, COLORS.spore, 'left', 'bold');
+    text(ctx, `DELETED ${decision.otherName}: ${decision.deleted}`, 1256, 618, 12, COLORS.blood, 'right', 'bold');
+  }
+
+  // ---- the spec: true counts, read from the data ----
+  const collectible = CARDS.filter((c) => c.rarity !== 'T').length;
+  const metrics = [
+    [collectible, 'CARDS'], [RELICS.length, 'RELICS'], [FOES.length, 'FOES'], [EVENTS.length, 'EVENTS'],
+    [collectible + RELICS.length + FOES.length + EVENTS.length, 'CODEX'],
+    [Object.keys(STATUS).length, 'STATUS'], [MAP_ROWS, 'FLOORS'], [RIVALS.length, 'RIVALS'], [prices.boss, 'ROTMOTHER HP'],
+  ];
+  const sw = 1232;
+  roundRect(ctx, 24, 648, sw, 26, 8);
+  ctx.fillStyle = 'rgba(8,12,7,0.92)';
+  ctx.fill();
+  ctx.strokeStyle = COLORS.lime;
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  const slot = (sw - 20) / metrics.length;
+  metrics.forEach(([n, label], i) => {
+    const mx = 44 + i * slot;
+    text(ctx, String(n), mx, 666, 15, COLORS.lime, 'left', 'bold', FONT.display);
+    text(ctx, label, mx + 34, 666, 8, COLORS.dim, 'left', 'bold');
+    if (i < metrics.length - 1) {
+      ctx.fillStyle = 'rgba(120,160,80,0.35)';
+      ctx.fillRect(mx + slot - 16, 656, 1, 10);
+    }
+  });
+
+  // ---- the exact-math plan line: every term, and where it comes from ----
+  ctx.font = `bold 9px ${FONT.mono}`;
+  const carries = seeded.map((f) => Math.ceil(f.status.spore / 2));
+  const l1 = `PLAN ${incoming} IN = ${shell} SHELL + ${toHp} HP · SPORE ${seeded.map((f) => f.status.spore).join('+')} = ${sporeSum} → ${carries.join('+')} = ${carry} CARRIED · GRAFT ${prices.player.deck}D +2 = ${prices.graft.deck}D / COMPOST HEAL +${prices.heal} = ${prices.compost.hp}HP / PRUNE ${prices.prune ? prices.prune.deck : '--'}D`;
+  const l2 = `AT THE HEART GRAFT ${prices.graft.deck} DECK ${prices.graft.hp} HP vs COMPOST ${prices.compost.deck} DECK ${prices.compost.hp} HP · ROTMOTHER ${prices.boss} HP · GHOST ${ghost.name} ${ghost.hp} HP ${ghost.deck} DECK · MARGIN ${run.hp - ghost.hp >= 0 ? '+' : ''}${run.hp - ghost.hp} HP ${run.deck.length - ghost.deck >= 0 ? '+' : ''}${run.deck.length - ghost.deck} DECK`;
+  text(ctx, l1, 24, 692, 9, COLORS.ink, 'left', 'bold', FONT.mono);
+  text(ctx, l2, 24, 707, 9, COLORS.dim, 'left', 'bold', FONT.mono);
+}
+
 export class Renderer {
   constructor(canvas, W, H) {
     this.canvas = canvas;
@@ -2502,6 +2727,8 @@ export class Renderer {
     relicHover.length = 0;
     if (app.mode === 'codex') {
       drawCodex(ctx, app.codex, this.hitboxes);
+    } else if (app.mode === 'cover' && app.run) {
+      drawCover(ctx, app, this.hitboxes);
     } else if (!app.run) {
       drawTitle(ctx, app, this.hitboxes, this.time);
     } else {

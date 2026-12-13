@@ -167,25 +167,24 @@ export function stageShot(name, seed) {
     return baseApp(run);
   }
 
-  // cover: a dense mid-run fight, with the proof strip on.
+  // cover: the whole loop in one frame. A real mid-run elite fight, then the fork it leads to
+  // priced at offer time and settled by taking both GRAFT cards through the real rules, so the
+  // deleted COMPOST future is the game's own state, not a drawing.
   const run = new Run(seed);
-  giveRelics(run, ['Spore Sack', 'Bent Fork', 'Chitin Chip', 'Bloom Jar', 'Rot Bottle', 'Marrow Spool', 'Hollow Needle']);
+  giveRelics(run, ['Spore Sack', 'Bent Fork', 'Chitin Chip', 'Bloom Jar', 'Marrow Spool', 'Rot Bottle']);
   addCard(run, 'Spore Storm');
   addCard(run, 'Rot Kiss');
-  addCard(run, 'Hollow Puncture');
-  addCard(run, 'Shelf Stack');
-  // The road track lights rows up to the one the run stands in: floor 3 is row 2.
-  run.current = { row: 2, col: 0 };
+  // The road track lights rows up to the one the run stands in: floor 5 is row 4.
+  run.current = { row: 4, col: 0 };
   // A wounded mid-run: the fork's two branches must price differently on the cover.
   run.hp = 57;
-  run.startFight({ row: 2, type: 'fight' });
-  run.floors = 3;
+  run.startFight({ row: 4, type: 'elite' });
+  run.floors = 5;
   run.combat.maxEnergy = 4;
-  // A full crowd: every cover shows three foes, whatever the row rolled.
+  // A full crowd: the elite the row rolled plus minions up to three foes.
   const minions = FOES.filter((f) => f.tier === 'minion');
-  run.combat.foes.length = 0;
   const rng2 = new Rng(`cover:${seed}`);
-  for (let i = 0; i < 3; i += 1) {
+  while (run.combat.foes.length < 3) {
     const taken = new Set(run.combat.foes.map((f) => f.name));
     const free = minions.filter((f) => !taken.has(f.name));
     const spec = free[rng2.int(0, free.length - 1)];
@@ -217,8 +216,18 @@ export function stageShot(name, seed) {
     : null;
   if (amount) floatOn(run, run.combat.foes[0], amount, 'hit');
   if (run.combat.foes[1]) floatOn(run, run.combat.foes[1], 5, 'block');
+  // The fork: priced once at the offer (from the hp this fight leaves), then settled by taking
+  // both GRAFT cards. The reward object goes back so the frame keeps the frozen prices, the
+  // TAKEN rows and the struck COMPOST future while the fight stays on screen.
+  run.hp = Math.max(1, run.combat.player.hp);
+  run.offerRewards('elite');
+  const fork = run.reward;
+  run.takeReward(0);
+  run.takeReward(1);
+  run.reward = fork;
+  run.screen = 'reward';
   const app = baseApp(run);
-  app.proof = true;
+  app.mode = 'cover';
   if (name === 'guide') app.overlay = 'guide';
   if (name === 'ledger') app.overlay = 'ledger';
   // The deck overlay with a mid-run deck, to check it shows every card.

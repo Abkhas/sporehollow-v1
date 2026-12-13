@@ -926,6 +926,14 @@ export class Run {
     return this.aliveFoes().reduce((sum, f) => sum + C.intentDamage(f, this.combat.player, this.intentOpts()), 0);
   }
 
+  /** The SPORE the chain hands on: half of each seeded foe's stacks, rounded up. */
+  chainCarry() {
+    if (!this.combat) return 0;
+    return this.combat.foes
+      .filter((f) => !f.dead && f.status.spore > 0)
+      .reduce((sum, f) => sum + Math.ceil(f.status.spore / 2), 0);
+  }
+
   /**
    * The preview options the intent math needs to match the fight: Spore Prism and ROT Conduit
    * both change the spore tick a foe takes. ROT Conduit does not change the hit the player
