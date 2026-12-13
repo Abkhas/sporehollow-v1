@@ -49,6 +49,9 @@ export function stageShot(name, seed) {
   if (name === 'treasure') {
     const run = new Run(seed + 19);
     run.hp = 40;
+    // A cache is found on the road, not at the entrance.
+    run.current = { row: 3, col: 1 };
+    run.floors = 4;
     run.reward = { relics: [RELICS[0]] };
     run.screen = 'treasure';
     return baseApp(run);
@@ -57,7 +60,10 @@ export function stageShot(name, seed) {
   if (name === 'hand') {
     const run = new Run(seed + 23);
     giveRelics(run, ['Hollow Lantern', 'Small Lantern', 'Marrow Spool']);
-    run.startFight({ row: 1, type: 'fight' });
+    // A mid-run fight: the road track and floor count match the row it stands in.
+    run.current = { row: 2, col: 0 };
+    run.floors = 3;
+    run.startFight({ row: 2, type: 'fight' });
     run.combat.hand.length = 0;
     // Six cards: a full table, and no card hides its neighbour's name.
     for (const def of CARDS.filter((c) => c.rarity !== 'T').slice(0, 6)) run.combat.hand.push({ uid: 9000 + run.combat.hand.length, def });
