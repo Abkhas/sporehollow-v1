@@ -2168,6 +2168,8 @@ export class Renderer {
       else if (run.screen === 'select') drawSelect(ctx, run, this.hitboxes);
       else if (run.screen === 'gameover') drawEnd(ctx, run, this.hitboxes, false);
       else if (run.screen === 'victory') drawEnd(ctx, run, this.hitboxes, true);
+      // The proof strip is not a combat thing: any run screen can show it.
+      if (app.proof && run.screen !== 'combat') drawProof(ctx);
       if (run.combat) {
         for (const f of run.combat.floats) f.ttl -= dt;
         run.combat.floats = run.combat.floats.filter((f) => f.ttl > 0);

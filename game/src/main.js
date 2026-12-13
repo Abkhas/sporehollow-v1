@@ -30,6 +30,8 @@ if (shot && params.get('px') !== null) {
   input.x = Number(params.get('px'));
   input.y = Number(params.get('py'));
 }
+// A shot may also ask for the proof strip (&proof=1) on any screen.
+if (shot && params.get('proof') !== null) app.proof = true;
 
 function newRun(seedValue) {
   app = { ...app, mode: 'run', run: new Run(seedValue), hover: -1, selectedCard: -1, selectedFoe: 0, toast: '' };
