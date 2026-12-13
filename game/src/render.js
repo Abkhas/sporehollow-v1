@@ -1292,6 +1292,36 @@ function drawMap(ctx, run, app, hitboxes, t) {
       }
     }
   }
+  // The road still ahead: the shortest way from where you stand to ROTMOTHER's lair.
+  if (run.current && currentRow < MAP_ROWS - 1) {
+    const road = [];
+    let room = run.map.rows[run.current.row][run.current.col];
+    while (room && room.row < MAP_ROWS - 1) {
+      let next = null;
+      for (const n of room.next) {
+        const cand = run.map.rows[room.row + 1][n];
+        if (cand && (!next || cand.col < next.col)) next = cand;
+      }
+      if (!next) break;
+      road.push([room, next]);
+      room = next;
+    }
+    ctx.save();
+    ctx.setLineDash([4, 6]);
+    ctx.strokeStyle = 'rgba(184,240,90,0.75)';
+    ctx.lineWidth = 2.5;
+    for (const [a, b] of road) {
+      const x = nodeX(a.row, a.col);
+      const y = nodeY(a.row);
+      const nx = nodeX(b.row, b.col);
+      const ny = nodeY(b.row);
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.bezierCurveTo(x, y + 26, nx, ny - 26, nx, ny);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
   let hovered = null;
   for (let r = 0; r < MAP_ROWS; r += 1) {
     for (const room of run.map.rows[r]) {
