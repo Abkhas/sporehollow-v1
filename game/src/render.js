@@ -1117,7 +1117,12 @@ function drawFoe(ctx, foe, x, y, w, h, opts = {}) {
   roundRect(ctx, barX, barY, Math.max(0, barW * Math.max(0, foe.hp) / foe.maxHp), 12, 5);
   ctx.fillStyle = foe.final ? COLORS.spore : COLORS.blood;
   ctx.fill();
+  // Cream on a bright fill washes out: a dark shadow keeps the number readable at any hp.
+  ctx.save();
+  ctx.shadowColor = 'rgba(0,0,0,0.9)';
+  ctx.shadowBlur = 2;
   text(ctx, `${Math.max(0, foe.hp)} / ${foe.maxHp}`, cx, barY + 10, 9, COLORS.ink, 'center', 'bold');
+  ctx.restore();
   if (foe.block > 0) {
     ctx.beginPath();
     ctx.arc(barX - 12, barY + 6, 10, 0, Math.PI * 2);
@@ -1141,7 +1146,11 @@ function drawPlayer(ctx, player, x, y, w, h, energy, maxEnergy) {
   roundRect(ctx, x + 10, y + h - 16, Math.max(0, barW * player.hp / player.maxHp), 12, 5);
   ctx.fillStyle = COLORS.lime2;
   ctx.fill();
+  ctx.save();
+  ctx.shadowColor = 'rgba(0,0,0,0.9)';
+  ctx.shadowBlur = 2;
   text(ctx, `${Math.max(0, player.hp)} / ${player.maxHp}`, x + w / 2, y + h - 6, 9, COLORS.ink, 'center', 'bold');
+  ctx.restore();
   // Energy orb, big and central.
   ctx.beginPath();
   ctx.arc(x + w - 30, y + h - 108, 24, 0, Math.PI * 2);
