@@ -1452,8 +1452,8 @@ function drawCombat(ctx, run, app, hitboxes, t) {
   const player = combat.player;
   const foes = combat.foes;
   // Background: a row of giant faint caps, a floor shadow and drifting spores.
-  for (let i = 0; i < 7; i += 1) {
-    drawCap(ctx, 60 + i * 200, 206 + ((i * 3) % 5) * 24, 1.5 + (i % 3) * 0.35, 'rgba(60,80,40,0.14)');
+  for (let i = 0; i < 9; i += 1) {
+    drawCap(ctx, 40 + i * 150, 190 + ((i * 3) % 5) * 30, 1.7 + (i % 3) * 0.4, 'rgba(74,100,48,0.22)');
   }
   const floorGrad = ctx.createLinearGradient(0, 372, 0, 440);
   floorGrad.addColorStop(0, 'rgba(0,0,0,0)');

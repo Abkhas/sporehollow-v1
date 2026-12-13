@@ -5,7 +5,9 @@ import { Run } from './run.js';
 import { CARDS } from './cards.js';
 import { RELICS } from './relics.js';
 import { EVENTS } from './events.js';
-import { cardDamage } from './combat.js';
+import { cardDamage, makeCombatant, rollIntent } from './combat.js';
+import { FOES } from './foes.js';
+import { Rng } from './rng.js';
 
 function baseApp(run) {
   return { mode: 'run', run, hover: -1, selectedCard: -1, selectedFoe: 0, toast: '', overlay: null, proof: false };
@@ -140,9 +142,22 @@ export function stageShot(name, seed) {
   addCard(run, 'Rot Kiss');
   addCard(run, 'Hollow Puncture');
   addCard(run, 'Shelf Stack');
-  run.startFight({ row: 3, type: 'fight' });
+  run.startFight({ row: 4, type: 'fight' });
   run.floors = 3;
   run.combat.maxEnergy = 4;
+  // A full crowd: every cover shows three foes, whatever the row rolled.
+  const minions = FOES.filter((f) => f.tier === 'minion');
+  run.combat.foes.length = 0;
+  const rng2 = new Rng(`cover:${seed}`);
+  for (let i = 0; i < 3; i += 1) {
+    const taken = new Set(run.combat.foes.map((f) => f.name));
+    const free = minions.filter((f) => !taken.has(f.name));
+    const spec = free[rng2.int(0, free.length - 1)];
+    const hp = Math.round(spec.hp[0] * 1.4);
+    const foe = makeCombatant({ name: spec.name, hp, maxHp: hp, art: spec.art, moves: spec.moves.map((m) => ({ ...m })), tier: spec.tier });
+    rollIntent(foe, rng2);
+    run.combat.foes.push(foe);
+  }
   const playable = run.combat.hand.map((c, i) => ({ c, i })).filter(({ c }) => run.canPlay(c));
   const attack = playable.find(({ c }) => c.def.type === 'A') ?? playable[0];
   if (attack) run.playCard(attack.i, 0);
@@ -152,17 +167,18 @@ export function stageShot(name, seed) {
   run.combat.player.block = Math.max(run.combat.player.block, 9);
   run.combat.player.status.bloom = 2;
   run.combat.player.status.thorns = 2;
-  if (run.combat.foes[0]) {
-    const foe = run.combat.foes[0];
-    foe.status.spore = 4;
-    foe.status.rot = 2;
-    // The floating hit is the real number the hand's first attack would deal, not a decoration.
-    const attackCard = run.combat.hand.find((c) => c.def.type === 'A');
-    const amount = attackCard
-      ? cardDamage(run.combat.player, attackCard.def, foe, { attackBonus: run.hasRelic('Sour Cap') ? 1 : 0, rotDouble: run.hasRelic('Rot Conduit') })
-      : null;
-    if (amount) floatOn(run, foe, amount, 'hit');
-  }
+  run.combat.foes.forEach((foe, i) => {
+    foe.status.spore = 3 + i;
+    if (i === 1) foe.status.rot = 2;
+    if (i === 2) foe.status.wither = 1;
+  });
+  // The floating hit is the real number the hand's first attack would deal, not a decoration.
+  const attackCard = run.combat.hand.find((c) => c.def.type === 'A');
+  const amount = attackCard
+    ? cardDamage(run.combat.player, attackCard.def, run.combat.foes[0], { attackBonus: run.hasRelic('Sour Cap') ? 1 : 0, rotDouble: run.hasRelic('Rot Conduit') })
+    : null;
+  if (amount) floatOn(run, run.combat.foes[0], amount, 'hit');
+  if (run.combat.foes[1]) floatOn(run, run.combat.foes[1], 5, 'block');
   const app = baseApp(run);
   app.proof = true;
   if (name === 'guide') app.overlay = 'guide';
