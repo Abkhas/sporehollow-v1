@@ -1531,14 +1531,24 @@ function drawCombat(ctx, run, app, hitboxes, t) {
   const handW = 960;
   const gap = Math.min(150, (handW - CARD_W) / Math.max(1, hand.length - 1));
   const startHand = 570 - ((hand.length - 1) * gap) / 2;
-  hand.forEach((card, i) => {
-    const x = startHand - CARD_W / 2 + i * gap;
-    const y = H - CARD_H - 6;
-    const hovered = pointer.x >= x && pointer.x <= x + CARD_W && pointer.y >= y && pointer.y <= y + CARD_H;
+  const handY = H - CARD_H - 6;
+  const handX = (i) => startHand - CARD_W / 2 + i * gap;
+  const isOver = (i) => pointer.x >= handX(i) && pointer.x <= handX(i) + CARD_W && pointer.y >= handY && pointer.y <= handY + CARD_H;
+  // A hovered or picked card is drawn last: a big hand overlaps, and with 10+ cards
+  // most of each face sits under its neighbor, so the one you are reading must be on top.
+  let active = -1;
+  for (let i = 0; i < hand.length; i += 1) if (isOver(i)) active = i;
+  if (active < 0) active = app.selectedCard;
+  const handOrder = hand.map((_, i) => i).filter((i) => i !== active);
+  if (active >= 0 && active < hand.length) handOrder.push(active);
+  handOrder.forEach((i) => {
+    const card = hand[i];
+    const x = handX(i);
+    const hovered = isOver(i);
     const selected = app.selectedCard === i;
     const playable = run.canPlay(card);
-    drawCard(ctx, card, x, y, CARD_W, CARD_H, { selected, lift: selected ? 26 : hovered ? 12 : 0, playable, cost: run.costOf(card), preview: hovered ? cardPreview(run, card, app.selectedFoe ?? 0) : null });
-    hitboxes.push({ kind: 'card', index: i, x, y: y - 26, w: CARD_W, h: CARD_H + 26 });
+    drawCard(ctx, card, x, handY, CARD_W, CARD_H, { selected, lift: selected ? 26 : hovered ? 12 : 0, playable, cost: run.costOf(card), preview: hovered ? cardPreview(run, card, app.selectedFoe ?? 0) : null });
+    hitboxes.push({ kind: 'card', index: i, x, y: handY - 26, w: CARD_W, h: CARD_H + 26 });
   });
   // Draw/discard/exhaust piles, as chips above the hand.
   for (const [label, n, x] of [['DRAW', combat.drawPile.length, 40], ['DISCARD', combat.discardPile.length, 150], ['EXHAUST', combat.exhaustPile.length, 280]]) {

@@ -49,6 +49,15 @@ export function stageShot(name, seed) {
     return baseApp(run);
   }
 
+  if (name === 'hand') {
+    const run = new Run(seed + 23);
+    giveRelics(run, ['Hollow Lantern', 'Small Lantern', 'Marrow Spool']);
+    run.startFight({ row: 1, type: 'fight' });
+    run.combat.hand.length = 0;
+    for (const def of CARDS.filter((c) => c.rarity !== 'T').slice(0, 11)) run.combat.hand.push({ uid: 9000 + run.combat.hand.length, def });
+    return baseApp(run);
+  }
+
   if (name === 'map') {
     const run = new Run(seed + 7);
     giveRelics(run, ['Spore Sack', 'Bent Fork', 'Chitin Chip', 'Marrow Spool']);
