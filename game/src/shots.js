@@ -110,6 +110,8 @@ export function stageShot(name, seed) {
   if (name === 'prune') {
     const run = new Run(seed + 13);
     run.hp = 46;
+    // A mid-run deck: big enough that a fixed grid would hide cards.
+    for (const def of CARDS.filter((c) => c.rarity !== 'T').slice(0, 34)) addCard(run, def.name);
     run.restPrune();
     return baseApp(run);
   }

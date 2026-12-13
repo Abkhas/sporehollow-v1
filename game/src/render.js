@@ -1788,14 +1788,28 @@ function drawSelect(ctx, run, hitboxes) {
   const selectTitle = run.select.mode === 'upgrade' ? 'GRAFT: CHOOSE A CARD TO UPGRADE' : run.select.mode === 'prune' ? 'PRUNE: CHOOSE A CARD TO LET GO' : 'COMPOST: CHOOSE A CARD TO GIVE UP';
   const selectColor = run.select.mode === 'upgrade' ? COLORS.spore : run.select.mode === 'prune' ? COLORS.chitin : COLORS.rot;
   text(ctx, selectTitle, 640, 140, 22, selectColor, 'center', 'bold', FONT.display);
-  const cols = 8;
+  // Every card in the deck must be visible and clickable: a mid-run deck can hold 40+,
+  // so the grid adds columns and shrinks the cards until all of them fit the panel.
+  const areaW = W - 300;
+  const areaH = H - 120 - 180;
+  const n = run.deck.length;
+  let scale = 0.62;
+  let stepX = CARD_W * scale + 12;
+  let stepY = CARD_H * scale + 26;
+  let cols = 1;
+  for (;;) {
+    cols = Math.max(1, Math.floor((areaW - CARD_W * scale) / stepX) + 1);
+    if (Math.ceil(n / cols) * stepY <= areaH || scale <= 0.3) break;
+    scale = Math.max(0.3, scale - 0.02);
+    stepX = CARD_W * scale + 12;
+    stepY = CARD_H * scale + 26;
+  }
+  const startX = (W - ((cols - 1) * stepX + CARD_W * scale)) / 2;
   run.deck.forEach((card, i) => {
     const col = i % cols;
     const row = Math.floor(i / cols);
-    const x = 140 + col * 130;
-    const y = 180 + row * 150;
-    if (y > H - 120) return;
-    const scale = 0.62;
+    const x = startX + col * stepX;
+    const y = 180 + row * stepY;
     ctx.save();
     ctx.translate(x, y);
     ctx.scale(scale, scale);
