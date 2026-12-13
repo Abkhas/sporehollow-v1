@@ -20,7 +20,7 @@ if (shot) {
   app = { mode: 'title', run: null, seed, hover: -1, selectedCard: -1, selectedFoe: 0, toast: '', flash: 0 };
   if (params.get('codex')) {
     app.mode = 'codex';
-    app.codex = { codexTab: Number(params.get('codex')) - 1 || 0 };
+    app.codex = { codexTab: Number(params.get('codex')) - 1 || 0, codexPage: Number(params.get('page') ?? 0) };
   }
 }
 

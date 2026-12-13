@@ -30,7 +30,8 @@ export const FOES = [
     { name: 'Hex', rot: 2 }, { name: 'Flicker', dmg: 6 } ] },
 
   // ---- ELITES (13-28) ----
-  { name: 'Gill Warden', tier: 'elite', hp: [74, 80], art: 'warden', moves: [
+  // The three elites the deep hollow is known by.
+  { name: 'HEDGEWRIGHT', tier: 'elite', hp: [74, 80], art: 'warden', moves: [
     { name: 'Gate Slam', dmg: 16 }, { name: 'Bar the Way', block: 14 }, { name: 'Spore Toll', dmg: 8, spore: 3 } ] },
   { name: 'Rot Priest', tier: 'elite', hp: [68, 74], art: 'priest', moves: [
     { name: 'Rot Sermon', rot: 3 }, { name: 'Censer', dmg: 13 }, { name: 'Chant', block: 10, heal: 5 } ] },
@@ -52,7 +53,7 @@ export const FOES = [
     { name: 'Lance', dmg: 17 }, { name: 'Guard', block: 15, dmg: 5 }, { name: 'Charge', dmg: 24 } ] },
   { name: 'Mold Abbot', tier: 'elite', hp: [72, 78], art: 'abbot', moves: [
     { name: 'Benediction', heal: 8, block: 8 }, { name: 'Smite', dmg: 14 }, { name: 'Prayer', buff: 2 } ] },
-  { name: 'Rust Gill', tier: 'elite', hp: [76, 82], art: 'rust', moves: [
+  { name: 'KILNBOUND', tier: 'elite', hp: [76, 82], art: 'rust', moves: [
     { name: 'Corrode', dmg: 6, wither: 2 }, { name: 'Flake', block: 12 }, { name: 'Oxide', dmg: 16, rot: 1 } ] },
   { name: 'Hollow Stag', tier: 'elite', hp: [84, 92], art: 'stag', moves: [
     { name: 'Antler', dmg: 8, hits: 2 }, { name: 'Stomp', dmg: 18 }, { name: 'Bellow', buff: 3 } ] },
@@ -60,7 +61,7 @@ export const FOES = [
     { name: 'Dazzle', spore: 5 }, { name: 'Slash', dmg: 13 }, { name: 'Fade', block: 14 } ] },
   { name: 'Grub Tyrant', tier: 'elite', hp: [92, 100], art: 'tyrant', moves: [
     { name: 'Devour', dmg: 20 }, { name: 'Regurgitate', heal: 8, spore: 2 }, { name: 'Lash', dmg: 6, hits: 2 } ] },
-  { name: 'Spore Oracle', tier: 'elite', hp: [60, 66], art: 'oracle', moves: [
+  { name: 'SKYPOST', tier: 'elite', hp: [60, 66], art: 'oracle', moves: [
     { name: 'Foresee', block: 10, buff: 1 }, { name: 'Doom', dmg: 11, rot: 2 }, { name: 'Riddle', wither: 3 } ] },
 
   // ---- BOSSES (29-35) ----
