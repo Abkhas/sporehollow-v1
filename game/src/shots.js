@@ -39,6 +39,9 @@ export function stageShot(name, seed) {
     const run = new Run(seed + 17);
     run.hp = 52;
     run.event = EVENTS[0];
+    // A real position: an event is reached from the map, never from floor 0.
+    run.current = { row: 2, col: 0 };
+    run.floors = 3;
     run.screen = 'event';
     return baseApp(run);
   }
@@ -56,7 +59,8 @@ export function stageShot(name, seed) {
     giveRelics(run, ['Hollow Lantern', 'Small Lantern', 'Marrow Spool']);
     run.startFight({ row: 1, type: 'fight' });
     run.combat.hand.length = 0;
-    for (const def of CARDS.filter((c) => c.rarity !== 'T').slice(0, 11)) run.combat.hand.push({ uid: 9000 + run.combat.hand.length, def });
+    // Six cards: a full table, and no card hides its neighbour's name.
+    for (const def of CARDS.filter((c) => c.rarity !== 'T').slice(0, 6)) run.combat.hand.push({ uid: 9000 + run.combat.hand.length, def });
     return baseApp(run);
   }
 
@@ -114,6 +118,8 @@ export function stageShot(name, seed) {
     const run = new Run(seed + 11);
     giveRelics(run, ['Spore Sack', 'Bent Fork']);
     run.hp = 46;
+    run.current = { row: 5, col: 0 };
+    run.floors = 6;
     run.screen = 'rest';
     return baseApp(run);
   }
