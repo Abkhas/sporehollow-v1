@@ -35,11 +35,21 @@ run3.bossPhase(boss);
 console.log('phase after 20%:', boss.phase, 'buff', boss.buff, 'player spore', run3.combat.player.status.spore);
 
 // ---- the gate: the rival holds it, and a wrong turn wakes it for the exact gap ----
+// Every number the HUD, map, cover and end proof print comes from gateState(); this proves it
+// against the same formulas written out by hand, on a row where hp can never reach 0.
 const gateRun = new Run(11);
-const gateGhost = gateRun.gateState().ghost;
+const gate = gateRun.gateState();
+const gateGhost = gate.ghost;
+console.log('gate row:', gate.row, '= MAP_ROWS - 2, ghost floor', gate.row + 1);
+console.log('gate hp:', gateGhost.hp, '= max(1,', 80, '-', 9, 'x', gate.row + 1, ') =', Math.max(1, 80 - 9 * (gate.row + 1)));
+console.log('gate deck:', gateGhost.deck, '= max(1,', 18, '+', 2, 'x', gate.row + 1, ') =', Math.max(1, 18 + 2 * (gate.row + 1)));
 gateRun.hp = gateGhost.hp - 6;
 const toll = gateRun.wakeGate();
 console.log('gate wake:', toll, 'hp taken, toll = max(0,', gateGhost.hp, '-', gateGhost.hp - 6, ') = 6, once:', gateRun.wakeGate());
+// A wake never kills: at 1 hp the toll is capped by the floor, not by the gap.
+const gateRun2 = new Run(11);
+gateRun2.hp = 1;
+console.log('wake at 1 hp:', gateRun2.wakeGate(), 'hp left', gateRun2.hp, '(never below 1)');
 
 // ---- exact math ----
 // Double rounding would give round(round(6 x .75) x 1.5) = 8; one rounding gives round(6.75) = 7.

@@ -925,14 +925,14 @@ function drawCard(ctx, card, x, y, w, h, opts = {}) {
   roundRect(ctx, x + 6, y + 6, w - 12, 46, 6);
   ctx.fillStyle = 'rgba(0,0,0,0.3)';
   ctx.fill();
-  let nameSize = 13;
+  let nameSize = 14;
   ctx.font = `${nameSize}px ${FONT.ui}`;
   while (nameSize > 8 && ctx.measureText(def.name).width > w - 16) {
     nameSize -= 1;
     ctx.font = `${nameSize}px ${FONT.ui}`;
   }
   text(ctx, def.name, x + w / 2, y + 30, nameSize, COLORS.ink, 'center', 'bold');
-  text(ctx, type.name, x + w / 2, y + 46, 8.5, type.color, 'center', 'bold');
+  text(ctx, type.name, x + w / 2, y + 46, 9.5, type.color, 'center', 'bold');
   const artY = y + 78;
   ctx.save();
   ctx.beginPath();
@@ -940,7 +940,7 @@ function drawCard(ctx, card, x, y, w, h, opts = {}) {
   ctx.clip();
   drawCap(ctx, x + w / 2, artY + 4, 0.9, type.color === COLORS.chitin ? '#6fe3c1' : type.color === COLORS.bloom ? '#f4e04d' : '#ff9a3c', 1);
   ctx.restore();
-  wrap(ctx, def.text, x + 12, y + 132, w - 24, 10.5, playable ? COLORS.ink : COLORS.faint, 12, FONT.ui, 4);
+  wrap(ctx, def.text, x + 12, y + 132, w - 24, 11.5, playable ? COLORS.ink : COLORS.faint, 13, FONT.ui, 4);
   ctx.beginPath();
   ctx.arc(x + 18, y + h - 16, 14, 0, Math.PI * 2);
   ctx.fillStyle = COLORS.peat;
@@ -1143,7 +1143,7 @@ function drawFoe(ctx, foe, x, y, w, h, opts = {}) {
   ctx.save();
   ctx.shadowColor = 'rgba(0,0,0,0.9)';
   ctx.shadowBlur = 2;
-  text(ctx, `${Math.max(0, foe.hp)} / ${foe.maxHp}`, cx, barY + 10, 9, COLORS.ink, 'center', 'bold');
+  text(ctx, `${Math.max(0, foe.hp)} / ${foe.maxHp}`, cx, barY + 10, 10, COLORS.ink, 'center', 'bold');
   ctx.restore();
   if (foe.block > 0) {
     ctx.beginPath();
@@ -1404,19 +1404,27 @@ function drawMap(ctx, run, app, hitboxes, t) {
   text(ctx, `FIGHTS ${run.stats.fights}`, lx + 170, ly, 13, COLORS.ink);
   ly += 24;
   // Depth meter: one pip per row, the current one lit.
+  // The GATE row is the rival's ground: its pip carries the rival's colour on the meter.
   for (let r = 0; r < MAP_ROWS; r += 1) {
     const px = lx + 8 + r * 30;
+    const gateRow = r === MAP_ROWS - 2;
     ctx.beginPath();
     ctx.arc(px, ly, 7, 0, Math.PI * 2);
-    ctx.fillStyle = r <= currentRow ? COLORS.lime : COLORS.panel3;
+    ctx.fillStyle = r <= currentRow ? COLORS.lime : gateRow ? 'rgba(255,127,176,0.22)' : COLORS.panel3;
     ctx.fill();
-    ctx.strokeStyle = r === currentRow ? COLORS.ink : COLORS.line2;
-    ctx.lineWidth = r === currentRow ? 2 : 1;
+    ctx.strokeStyle = r === currentRow ? COLORS.ink : gateRow ? COLORS.spore : COLORS.line2;
+    ctx.lineWidth = r === currentRow || gateRow ? 2 : 1;
     ctx.stroke();
   }
   text(ctx, `DEPTH ${Math.max(0, currentRow + 1)} / ${MAP_ROWS}`, lx + 8 + MAP_ROWS * 30, ly + 4, 10, COLORS.faint, 'left', 'bold');
   ly += 20;
   text(ctx, `SEED ${run.seed}`, lx, ly, 10, COLORS.faint, 'left', 'normal', FONT.mono);
+  // The rival's exact line at the gate, and what a wrong turn would cost right now.
+  const gate = run.gateState();
+  ly += 20;
+  text(ctx, `THE GATE · HELD BY ${gate.ghost.name}`, lx, ly, 10, COLORS.spore, 'left', 'bold');
+  ly += 15;
+  text(ctx, gate.awake ? 'WOKEN · the toll is paid' : `HP ${gate.ghost.hp} · WAKE max(0, ${gate.ghost.hp} − ${run.hp}) = ${gate.toll}`, lx, ly, 9, gate.behind ? COLORS.blood : COLORS.dim, 'left', 'bold', FONT.mono);
   text(ctx, 'Choose a glowing room to go deeper.', 640, H - 58, 12, COLORS.dim, 'center');
 }
 
@@ -1503,8 +1511,10 @@ function drawHud(ctx, run) {
     const dh = run.hp - ghost.hp;
     const dd = run.deck.length - ghost.deck;
     const sign = (v) => (v > 0 ? `+${v}` : String(v));
+    const gate = run.gateState();
     text(ctx, `GHOST ${ghost.name}`, 26, 62, 9, COLORS.spore, 'left', 'bold');
-    text(ctx, `HP ${ghost.hp} (${sign(dh)}) · DECK ${ghost.deck} (${sign(dd)})`, 150, 62, 8.5, COLORS.dim, 'left', 'bold', FONT.mono);
+    text(ctx, `HP ${ghost.hp} (${sign(dh)}) · DECK ${ghost.deck} (${sign(dd)}) · GATE`, 150, 62, 8.5, COLORS.dim, 'left', 'bold', FONT.mono);
+    text(ctx, gate.awake ? 'WOKEN' : `HP ${gate.ghost.hp} · WAKE ${gate.toll}`, 392, 62, 8.5, gate.awake ? COLORS.blood : gate.behind ? COLORS.blood : COLORS.lime, 'left', 'bold', FONT.mono);
   }
   const relic = relicHover[relicHover.length - 1];
   if (relic) {
@@ -2607,8 +2617,10 @@ function drawCover(ctx, app, hitboxes) {
   ctx.lineWidth = 1.5;
   ctx.stroke();
   text(ctx, '✦ RUN WON ✦', 1108, 450, 11, COLORS.lime, 'center', 'bold', FONT.display);
-  text(ctx, `GHOST ${ghost.name}`, 1044, 476, 9, COLORS.spore, 'left', 'bold', FONT.mono);
-  text(ctx, `HP ${ghost.hp} · DECK ${ghost.deck}`, 1044, 490, 9, COLORS.spore, 'left', 'bold', FONT.mono);
+  text(ctx, `GHOST ${ghost.name}`, 1044, 472, 9, COLORS.spore, 'left', 'bold', FONT.mono);
+  text(ctx, `HP ${ghost.hp} · DECK ${ghost.deck}`, 1044, 484, 9, COLORS.spore, 'left', 'bold', FONT.mono);
+  const gateProof = run.gateState();
+  text(ctx, `GATE HP ${gateProof.ghost.hp} · WAKE ${gateProof.toll}`, 1044, 496, 9, gateProof.behind ? COLORS.blood : COLORS.lime, 'left', 'bold', FONT.mono);
   // The live button, where the game puts it.
   roundRect(ctx, 1030, 528, 150, 42, 10);
   ctx.fillStyle = COLORS.lime2;
