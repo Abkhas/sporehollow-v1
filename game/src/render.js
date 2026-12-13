@@ -2013,7 +2013,8 @@ function drawEnd(ctx, run, hitboxes, victory) {
   panel(ctx, 300, 120, 680, 480, COLORS.peat, victory ? COLORS.lime : COLORS.blood);
   // Above the title: the mother on a death, a new cap on a win.
   if (victory) drawCap(ctx, 640, 214, 2.2, '#b8f05a', 1);
-  else drawFoeArt(ctx, 'rotmother', 640, 210, 1.3, '#5f2f45');
+  // Smaller and higher on a loss: the mother's face must clear the title below her.
+  else drawFoeArt(ctx, 'rotmother', 640, 192, 1.05, '#5f2f45');
   if (victory) {
     text(ctx, 'ROTMOTHER FALLS', 640, 306, 34, COLORS.lime, 'center', 'bold', FONT.display);
     wrap(ctx, 'The hollow breathes again. Something new grows in her place, and it is yours.', 420, 334, 440, 13, COLORS.dim, 19, FONT.ui, 2);
