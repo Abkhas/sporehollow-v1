@@ -172,6 +172,8 @@ export function stageShot(name, seed) {
     if (i === 1) foe.status.rot = 2;
     if (i === 2) foe.status.wither = 1;
   });
+  // A two-digit count on a long name: the chip must fit "REGROWTH 12", not overlap it.
+  run.combat.player.status.regrowth = 12;
   // The floating hit is the real number the hand's first attack would deal, not a decoration.
   const attackCard = run.combat.hand.find((c) => c.def.type === 'A');
   const amount = attackCard

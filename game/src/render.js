@@ -1000,10 +1000,11 @@ function drawStatusChips(ctx, c, x, y, max = 6, width = Infinity) {
   for (const key of present.slice(0, max)) {
     const n = c.status[key];
     const color = STATUS[key].color;
-    // The full name, not a three-letter stub: the chip is as wide as its name needs.
+    // The full name, not a three-letter stub: the chip is as wide as its name AND its count
+    // need. A two-digit count used to sit on top of the last letter of the name.
     ctx.font = `8px ${FONT.ui}`;
     const label = STATUS[key].name;
-    const chipW = Math.max(34, ctx.measureText(label).width + 18);
+    const chipW = Math.max(34, ctx.measureText(label).width + ctx.measureText(String(n)).width + 20);
     // Past the edge the chip does not fit: the rest go into the +N chip, not off the panel.
     if (xx + chipW > x + width) break;
     drawn += 1;
