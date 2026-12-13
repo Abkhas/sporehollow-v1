@@ -1531,7 +1531,9 @@ function drawPlanStrip(ctx, run) {
   const canPrune = run.deck.length > 5;
   const seeded = living.filter((f) => f.status.spore > 0);
   const carried = seeded.reduce((sum, f) => sum + Math.ceil(f.status.spore / 2), 0);
-  const row = run.current ? run.current.row : Math.max(0, run.floors - 1);
+  // Where the run stands: the current room, else the last floor reached. A staged reward
+  // screen has no room yet, so it falls back to floors rather than claiming row 0.
+  const row = run.current ? run.current.row : run.floors > 0 ? Math.min(MAP_ROWS - 1, run.floors - 1) : -1;
 
   roundRect(ctx, 40, 466, 1000, 34, 8);
   ctx.fillStyle = 'rgba(8,12,7,0.9)';
@@ -1570,7 +1572,7 @@ function drawPlanStrip(ctx, run) {
   // ROAD: the seven rows, current lit, ROTMOTHER at the end, the row named inline.
   const roadX = 810;
   let rx = seg('ROAD ', COLORS.faint, 8, roadX, 478, 'bold', FONT.ui);
-  rx = seg(ROWS[row] ?? '', COLORS.lime, 8, rx, 478, 'bold', FONT.ui);
+  if (row >= 0) rx = seg(ROWS[row] ?? '', COLORS.lime, 8, rx, 478, 'bold', FONT.ui);
   seg(' → HEART', COLORS.blood, 8, rx, 478, 'bold', FONT.ui);
   for (let i = 0; i < MAP_ROWS; i += 1) {
     const x = roadX + 6 + i * 25;

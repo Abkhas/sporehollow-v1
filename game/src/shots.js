@@ -123,6 +123,9 @@ export function stageShot(name, seed) {
     run.hp = 46;
     // A mid-run deck: big enough that a fixed grid would hide cards.
     for (const def of CARDS.filter((c) => c.rarity !== 'T').slice(0, 34)) addCard(run, def.name);
+    // A real position, so the HUD floor reads where this run actually stands.
+    run.current = { row: 3, col: 0 };
+    run.floors = 4;
     run.restPrune();
     return baseApp(run);
   }
@@ -131,6 +134,8 @@ export function stageShot(name, seed) {
     const run = new Run(seed + 5);
     giveRelics(run, ['Spore Sack', 'Sour Cap', 'Bloom Jar', 'Wet Bark']);
     run.hp = 44;
+    run.current = { row: 4, col: 0 };
+    run.floors = 5;
     run.offerRewards('elite');
     return baseApp(run);
   }
