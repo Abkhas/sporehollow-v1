@@ -103,11 +103,45 @@ export class Run {
     this.finished = null;
     this.rival = rivalFor(seed);
     this.forkLedger = null;
+    this.gateWoken = false;
   }
 
   /** The rival's state this run is racing, on this run's floor. */
   ghost() {
     return ghostState(this.floors, this.rival);
+  }
+
+  /**
+   * The gate the rival holds: the GATE row is its ground, and it enters that row at the ghost's
+   * exact profile there (hp 80 - 9 x floor, deck 18 + 2 x floor). Arrive behind it and the wrong
+   * turn wakes it: the toll is exactly the hp you trail by, capped so it never kills (hp >= 1).
+   * One wake a run. The cover, the plan line and the map all read this one function.
+   */
+  gateState() {
+    const row = MAP_ROWS - 2;
+    const ghost = ghostState(row + 1, this.rival);
+    const wake = Math.max(0, ghost.hp - this.hp);
+    const at = this.current ? this.current.row : -1;
+    return {
+      row,
+      ghost,
+      ahead: this.hp - ghost.hp,
+      toll: wake,
+      behind: wake > 0,
+      atGate: at >= row,
+      awake: this.gateWoken,
+    };
+  }
+
+  /** A wrong turn into the rival's gate row: pay the hp you trail it by, once a run, never dead. */
+  wakeGate() {
+    if (this.gateWoken) return 0;
+    const gate = this.gateState();
+    this.gateWoken = true;
+    if (gate.toll <= 0) return 0;
+    this.hp = Math.max(1, this.hp - gate.toll);
+    this.message = `THE GHOST WOKE AT THE GATE: -${gate.toll} HP`;
+    return gate.toll;
   }
 
   /**
@@ -179,6 +213,8 @@ export class Run {
     room.taken = true;
     this.current = { row: room.row, col: room.col };
     this.floors += 1;
+    // The GATE row is the rival's ground: a wrong turn into it behind the ghost wakes it once.
+    if (room.row === MAP_ROWS - 2) this.wakeGate();
     if (room.type === 'fight' || room.type === 'elite' || room.type === 'boss') this.startFight(room);
     else if (room.type === 'event') this.startEvent();
     else if (room.type === 'rest') this.screen = 'rest';

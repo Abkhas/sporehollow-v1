@@ -34,6 +34,13 @@ boss.hp = Math.round(boss.maxHp * 0.2);
 run3.bossPhase(boss);
 console.log('phase after 20%:', boss.phase, 'buff', boss.buff, 'player spore', run3.combat.player.status.spore);
 
+// ---- the gate: the rival holds it, and a wrong turn wakes it for the exact gap ----
+const gateRun = new Run(11);
+const gateGhost = gateRun.gateState().ghost;
+gateRun.hp = gateGhost.hp - 6;
+const toll = gateRun.wakeGate();
+console.log('gate wake:', toll, 'hp taken, toll = max(0,', gateGhost.hp, '-', gateGhost.hp - 6, ') = 6, once:', gateRun.wakeGate());
+
 // ---- exact math ----
 // Double rounding would give round(round(6 x .75) x 1.5) = 8; one rounding gives round(6.75) = 7.
 const src = { status: { bloom: 0, wither: 1 } };

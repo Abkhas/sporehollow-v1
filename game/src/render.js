@@ -2511,18 +2511,37 @@ function drawCover(ctx, app, hitboxes) {
   });
 
   // ---- the chain payoff, in motion ----
-  panel(ctx, 770, 90, 486, 228, 'rgba(18,26,14,0.55)', COLORS.line2);
+  panel(ctx, 770, 90, 486, 228, 'rgba(26,36,20,0.66)', COLORS.line2);
   text(ctx, 'SPORE CHAIN', 786, 112, 13, COLORS.spore, 'left', 'bold', FONT.display);
   text(ctx, 'IN MOTION', 1240, 112, 8, COLORS.faint, 'right', 'bold');
   seeded.forEach((foe, i) => {
-    const y = 140 + i * 28;
+    const y = 136 + i * 24;
     text(ctx, foe.name, 786, y, 11, COLORS.ink, 'left', 'bold');
     text(ctx, `SPORE ${foe.status.spore}`, 982, y, 11, COLORS.spore, 'right', 'bold', FONT.mono);
     text(ctx, `→ +${carries[i]}`, 1002, y, 11, COLORS.lime, 'left', 'bold', FONT.mono);
   });
-  text(ctx, `CARRIED +${carry}`, 786, 244, 16, COLORS.lime, 'left', 'bold', FONT.mono);
-  text(ctx, `ON KILL: ${carry} SPORE SPREADS TO THE NEAREST FOE`, 786, 262, 9, COLORS.dim, 'left', 'bold', FONT.mono);
-  text(ctx, `THE HEART WAITS: ROTMOTHER ${prices.boss} HP`, 786, 288, 10, COLORS.blood, 'left', 'bold', FONT.mono);
+  text(ctx, `CARRIED +${carry}`, 786, 214, 16, COLORS.lime, 'left', 'bold', FONT.mono);
+  text(ctx, `ON KILL: ${carry} SPORE SPREADS TO THE NEAREST FOE`, 786, 230, 9, COLORS.dim, 'left', 'bold', FONT.mono);
+  // The rival holds the GATE row: its exact numbers there, and what a wrong turn wakes.
+  const gate = run.gateState();
+  ctx.fillStyle = 'rgba(255,127,176,0.3)';
+  ctx.fillRect(786, 242, 454, 1);
+  text(ctx, 'THE GATE · HELD BY', 786, 259, 8, COLORS.faint, 'left', 'bold');
+  text(ctx, gate.ghost.name, 898, 259, 13, COLORS.spore, 'left', 'bold', FONT.display);
+  text(ctx, `HP ${gate.ghost.hp} = 80 − 9×${gate.ghost.floors} · DECK ${gate.ghost.deck} = 18 + 2×${gate.ghost.floors}`, 786, 275, 9, COLORS.ink, 'left', 'bold', FONT.mono);
+  text(ctx, gate.behind ? `WRONG TURN WAKES IT: −${gate.toll} HP` : `YOU CLEAR IT +${gate.ahead} HP · A WRONG TURN WAKES IT FOR THE GAP`, 786, 291, 9.5, gate.behind ? COLORS.blood : COLORS.lime, 'left', 'bold', FONT.mono);
+  // The four rivals, the one holding this gate lit: the ghost is a named runner, not a number.
+  let rvx = 786;
+  RIVALS.forEach((name, i) => {
+    const lit = name === gate.ghost.name;
+    text(ctx, name, rvx, 307, 8.5, lit ? COLORS.spore : COLORS.faint, 'left', 'bold', FONT.mono);
+    ctx.font = `bold 8.5px ${FONT.mono}`;
+    rvx += ctx.measureText(name).width + 8;
+    if (i < RIVALS.length - 1) {
+      text(ctx, '·', rvx, 307, 8.5, COLORS.faint, 'left', 'bold', FONT.mono);
+      rvx += 10;
+    }
+  });
 
   // ---- the chain and the hit, on one line under the fight ----
   const seg = (s, color, size, x, y, weight = 'bold', font = FONT.mono) => {
@@ -2621,27 +2640,27 @@ function drawCover(ctx, app, hitboxes) {
     [collectible + RELICS.length + FOES.length + EVENTS.length, 'CODEX'],
     [Object.keys(STATUS).length, 'STATUS'], [MAP_ROWS, 'FLOORS'], [RIVALS.length, 'RIVALS'],
   ];
-  roundRect(ctx, 24, 622, 1232, 26, 8);
-  ctx.fillStyle = 'rgba(8,12,7,0.92)';
+  roundRect(ctx, 24, 620, 1232, 32, 8);
+  ctx.fillStyle = 'rgba(12,18,10,0.94)';
   ctx.fill();
   ctx.strokeStyle = COLORS.lime;
-  ctx.lineWidth = 1;
+  ctx.lineWidth = 1.5;
   ctx.stroke();
   const slot = (1232 - 20) / metrics.length;
   metrics.forEach(([n, label], i) => {
     const mx = 44 + i * slot;
-    text(ctx, String(n), mx, 640, 15, COLORS.lime, 'left', 'bold', FONT.display);
-    text(ctx, label, mx + 34, 640, 8, COLORS.dim, 'left', 'bold');
+    text(ctx, String(n), mx, 644, 19, COLORS.lime, 'left', 'bold', FONT.display);
+    text(ctx, label, mx + 38, 644, 9.5, COLORS.ink, 'left', 'bold');
     if (i < metrics.length - 1) {
-      ctx.fillStyle = 'rgba(120,160,80,0.35)';
-      ctx.fillRect(mx + slot - 16, 630, 1, 10);
+      ctx.fillStyle = 'rgba(140,180,90,0.4)';
+      ctx.fillRect(mx + slot - 16, 631, 1, 12);
     }
   });
 
   // ---- the exact-math plan line: every term, and where it comes from ----
   const l1 = `PLAN ${incoming} IN = ${shell} SHELL + ${toHp} HP · SPORE ${seeded.map((f) => f.status.spore).join('+')} = ${sporeSum} → ${carries.join('+')} = ${carry} CARRIED · HAND ${hand.length} · SAP ${combat.energy}/${combat.maxEnergy}`;
   const l2 = `FORK GRAFT ${prices.player.deck}D +2 = ${prices.graft.deck}D / COMPOST ${prices.compost.deck}D · HEAL +${prices.heal} = ${prices.compost.hp} HP / PRUNE ${prices.prune ? prices.prune.deck : '--'}D · HEART ${prices.boss} HP`;
-  const l3 = `ROAD ${ROWS[row] ?? ''} → HEART · GHOST ${ghost.name} HP ${ghost.hp} = 80 − 9×${ghost.floors} · DECK ${ghost.deck} = 18 + 2×${ghost.floors} · MARGIN ${run.hp - ghost.hp >= 0 ? '+' : ''}${run.hp - ghost.hp} HP ${run.deck.length - ghost.deck >= 0 ? '+' : ''}${run.deck.length - ghost.deck} DECK`;
+  const l3 = `ROAD ${ROWS[row] ?? ''} → HEART · GHOST ${ghost.name} HP ${ghost.hp} = 80 − 9×${ghost.floors} · DECK ${ghost.deck} = 18 + 2×${ghost.floors} · GATE HP ${gate.ghost.hp} · WAKE max(0, ${gate.ghost.hp} − ${run.hp}) = ${gate.toll} · MARGIN ${run.hp - ghost.hp >= 0 ? '+' : ''}${run.hp - ghost.hp} HP ${run.deck.length - ghost.deck >= 0 ? '+' : ''}${run.deck.length - ghost.deck} DECK`;
   text(ctx, l1, 24, 666, 10, COLORS.ink, 'left', 'bold', FONT.mono);
   text(ctx, l2, 24, 682, 9.5, COLORS.dim, 'left', 'bold', FONT.mono);
   text(ctx, l3, 24, 698, 9, COLORS.faint, 'left', 'bold', FONT.mono);
