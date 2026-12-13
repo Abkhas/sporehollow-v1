@@ -1570,10 +1570,11 @@ function drawPlanStrip(ctx, run) {
   seg(canPrune ? ' OR -1 CARD' : ' (DECK TOO SMALL TO PRUNE)', canPrune ? COLORS.rot : COLORS.faint, 9, fx, 493);
 
   // ROAD: the seven rows, current lit, ROTMOTHER at the end, the row named inline.
+  // On the last row the row IS the heart, so the arrow would only repeat it.
   const roadX = 810;
   let rx = seg('ROAD ', COLORS.faint, 8, roadX, 478, 'bold', FONT.ui);
   if (row >= 0) rx = seg(ROWS[row] ?? '', COLORS.lime, 8, rx, 478, 'bold', FONT.ui);
-  seg(' → HEART', COLORS.blood, 8, rx, 478, 'bold', FONT.ui);
+  if (row !== MAP_ROWS - 1) seg(' → HEART', COLORS.blood, 8, rx, 478, 'bold', FONT.ui);
   for (let i = 0; i < MAP_ROWS; i += 1) {
     const x = roadX + 6 + i * 25;
     const boss = i === MAP_ROWS - 1;
